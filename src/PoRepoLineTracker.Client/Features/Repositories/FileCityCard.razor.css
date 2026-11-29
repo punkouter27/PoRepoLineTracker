@@ -1,0 +1,72 @@
+/* Rooted at the plain .file-city div. The stage, canvas, tip and legend are this file's own markup. */
+
+.file-city__stage {
+    position: relative;
+    height: clamp(240px, 42vw, 400px);
+    border-radius: var(--po-radius);
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--series-6) 12%, transparent), transparent 70%);
+}
+
+.file-city__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: pan-y;
+}
+
+/* Written by file-city.js (textContent only); positioned at the pointer. */
+.file-city__tip {
+    position: absolute;
+    max-width: min(28rem, calc(100% - 8px));
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--po-border);
+    border-radius: var(--po-radius-sm);
+    background: var(--po-surface);
+    color: var(--po-text);
+    box-shadow: var(--po-shadow);
+    font-size: var(--po-text-xs);
+    pointer-events: none;
+    display: grid;
+    gap: 0.1rem;
+}
+
+.file-city__tip[hidden] {
+    display: none;
+}
+
+/* The tip's children are made by JS and carry no scope id, hence ::deep. */
+.file-city__tip ::deep strong {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.file-city__tip ::deep span {
+    color: var(--po-text-muted);
+}
+
+.file-city__legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.35rem 1rem;
+    margin-top: 0.6rem;
+    font-size: var(--po-text-xs);
+    color: var(--po-text-muted);
+}
+
+.file-city__ramp-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.4rem;
+    white-space: nowrap;
+}
+
+.file-city__ramp {
+    display: inline-block;
+    width: 4.5rem;
+    height: 0.55rem;
+    border-radius: var(--po-radius-pill);
+    background: linear-gradient(90deg, var(--series-6), var(--series-1), var(--series-2));
+}

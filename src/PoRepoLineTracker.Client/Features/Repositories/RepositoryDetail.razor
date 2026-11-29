@@ -138,6 +138,10 @@
             </RadzenCard>
         }
 
+        @* ─── File city: one tower per file. First under the hero so it is on screen when
+           Delete (in the hero) is pressed: the towers collapse as the repository goes. ─── *@
+        <FileCityCard @ref="_fileCity" RepositoryId="@RepositoryId" Days="@ChartDays" />
+
         @* ─── Line Count Chart ─────────────────────────────────────────────────── *@
         <ChartCard Title="Line Count History"
                    Description="@ChartDescription"
@@ -428,14 +432,27 @@
         await InvokeAsync(StateHasChanged);
     }
 
+    private FileCityCard? _fileCity;
+
     private async Task ConfirmDelete()
     {
+        if (_repo == null) return;
+        // Start loading the city's physics worker while the confirmation is open (a cancel leaves
+        // it idle until the card is disposed), so the collapse rarely waits for it.
+        _ = _fileCity?.PrepareCollapseAsync();
+        if (!await Commands.ConfirmDeleteAsync(_repo)) return;
+
         // Through the command client, like the grid's delete. This page sent the request itself
         // and so had none of that client's handling: a delete refused because an analysis is
         // running (409) surfaced as "Delete failed: Conflict".
-        if (_repo != null && await Commands.ConfirmDeleteAsync(_repo)
-            && await Commands.DeleteAsync(RepositoryId, $"{_repo.Owner}/{_repo.Name}"))
+        // The request goes out first and the city collapses while it runs (CollapseAsync never
+        // throws and is capped at 2.5 s), so the animation can neither block nor lose the delete.
+        var deleted = Commands.DeleteAsync(RepositoryId, $"{_repo.Owner}/{_repo.Name}");
+        if (_fileCity is not null) await _fileCity.CollapseAsync();
+        if (await deleted)
             Navigation.NavigateTo(AppRoutes.Repositories);
+        else if (_fileCity is not null)
+            await _fileCity.ResetAsync();
     }
 
     public async ValueTask DisposeAsync()

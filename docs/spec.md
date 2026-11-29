@@ -71,7 +71,7 @@ src/
     Features/                     Auth, Charts, Diag (/diag), Insights, Repositories, Settings, Shared
     Models/                       AppRoutes (every route), AppNav (sidebar), RepositoryGridRow, ChartFormat
     Services/                     auth state, API clients, antiforgery handler, analysis feed
-    wwwroot/js/                   backdrop.js, fx.js, city.js (decoration, §10 "Effects")
+    wwwroot/js/                   backdrop.js, fx.js, city.js, file-city.js (+ its worker) (decoration, §10 "Effects")
   PoRepoLineTracker.Shared/       domain types, DTOs, validators, ConfigKeys, AppJsonSerializerContext
 tests/                            Unit, Integration, E2EAPI, E2EUI
 infra/                            main.bicep + main.bicepparam, modules/
@@ -199,7 +199,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - The growth chart opens on "1yr"; other pages default to 180 days.
 
 **Effects** (decoration, never on a data path)
-- `backdrop.js` (WebGL aurora behind the page), `fx.js` (sound, particle overlay, SVG filters, pointer surfaces) and `city.js` (the year view's 3D city). Pages call them through interop inside try/catch and pass lists as comma-joined strings. A page behaves the same if they never load.
+- `backdrop.js` (WebGL aurora behind the page), `fx.js` (sound, particle overlay, SVG filters, pointer surfaces), `city.js` (the year view's 3D city) and `file-city.js` (repository detail: one tower per file from `hotspots/{days}?all=true`; on Delete its towers collapse for ~1.5 s as Rapier rigid bodies in `file-city-worker.js`, vendored `lib/rapier/` 0.21.0, while the delete request runs; skipped under reduced motion, effects off, no WebGL2, the city off screen, or the worker not ready 500 ms after the confirm). Pages call them through interop inside try/catch and pass lists as comma-joined strings. A page behaves the same if they never load.
 - Switches live in Settings → Appearance & effects: sound (`localStorage["sound"]`, off by default) and visual effects (`localStorage["fx"]` + `["backdrop"]`, applied on the next load). Nothing animates under `prefers-reduced-motion`; the backdrop is a still frame there.
 
 **Configuration**

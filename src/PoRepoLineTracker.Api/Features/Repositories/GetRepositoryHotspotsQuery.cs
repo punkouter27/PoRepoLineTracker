@@ -2,7 +2,9 @@ using Microsoft.Extensions.Caching.Hybrid;
 
 namespace PoRepoLineTracker.Api.Features.Repositories;
 
-public record GetRepositoryHotspotsQuery(RepositoryId RepositoryId, int Days);
+/// <param name="AllFiles">The file city's view (RepositoryDetail's FileCityCard): every counted file,
+/// changed in the window or not, largest first, capped at <see cref="GetRepositoryHotspotsQueryHandler.MaxCityFiles"/>.</param>
+public record GetRepositoryHotspotsQuery(RepositoryId RepositoryId, int Days, bool AllFiles = false);
 
 /// <summary>
 /// Large files that keep changing: the files where a bug is most likely to be introduced next,
@@ -29,6 +31,9 @@ public sealed class GetRepositoryHotspotsQueryHandler(
     /// </summary>
     internal const int MaxFiles = 10;
 
+    /// <summary>One tower per file in the file city; past this the towers are too thin to hover.</summary>
+    internal const int MaxCityFiles = 1500;
+
     public async Task<HotspotsDto?> Handle(GetRepositoryHotspotsQuery request, CancellationToken cancellationToken = default)
     {
         var repository = await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
@@ -43,13 +48,13 @@ public sealed class GetRepositoryHotspotsQueryHandler(
         // page renders every tab up front, so each visit asks; between re-analyses only the
         // window's start date moves, and an hour of drift on a months-long window is invisible.
         return await cache.GetOrCreateAsync(
-            $"hotspots:{request.RepositoryId}:{request.Days}:{newest.CommitSha}",
-            async ct => await BuildAsync(repository, newest.CommitSha, request.Days, ct),
+            $"{(request.AllFiles ? "filecity" : "hotspots")}:{request.RepositoryId}:{request.Days}:{newest.CommitSha}",
+            async ct => await BuildAsync(repository, newest.CommitSha, request.Days, request.AllFiles, ct),
             new HybridCacheEntryOptions { Expiration = TimeSpan.FromHours(1), LocalCacheExpiration = TimeSpan.FromHours(1) },
             cancellationToken: cancellationToken);
     }
 
-    private async Task<HotspotsDto> BuildAsync(GitHubRepository repository, string commitSha, int days, CancellationToken cancellationToken)
+    private async Task<HotspotsDto> BuildAsync(GitHubRepository repository, string commitSha, int days, bool allFiles, CancellationToken cancellationToken)
     {
         var result = new HotspotsDto { Days = days, CommitSha = commitSha };
 
@@ -58,7 +63,7 @@ public sealed class GetRepositoryHotspotsQueryHandler(
         result.HasClone = true;
 
         var churn = await gitHubService.GetFileChurnAsync(repositoryPath, DateTime.UtcNow.AddDays(-days));
-        if (churn.Count == 0) return result;
+        if (churn.Count == 0 && !allFiles) return result;
 
         var extensions = repository.UserId != UserId.Empty
             ? await userPreferencesService.GetFileExtensionsAsync(repository.UserId)
@@ -66,10 +71,11 @@ public sealed class GetRepositoryHotspotsQueryHandler(
 
         // One Task.Run around the whole walk, as in GetCodeHealthQueryHandler: synchronous
         // git object reads plus regex work, holding the repository open throughout.
-        var files = await Task.Run(() => Rank(gitHubService.EnumerateSourceFiles(repositoryPath, commitSha, extensions), churn), cancellationToken);
+        var sources = gitHubService.EnumerateSourceFiles(repositoryPath, commitSha, extensions);
+        var files = await Task.Run(() => allFiles ? City(sources, churn) : Rank(sources, churn), cancellationToken);
 
-        result.FilesChanged = files.Count;
-        result.Files = files.Take(MaxFiles).ToList();
+        result.FilesChanged = allFiles ? files.Count(f => f.Commits > 0) : files.Count;
+        result.Files = files.Take(allFiles ? MaxCityFiles : MaxFiles).ToList();
         return result;
     }
 
@@ -78,13 +84,33 @@ public sealed class GetRepositoryHotspotsQueryHandler(
     /// code lines. A product, not either alone: a huge file nobody touches and a tiny file edited
     /// daily are both low risk; the file that is both is the hotspot.
     /// </summary>
-    internal static List<HotspotFileDto> Rank(IEnumerable<SourceFile> files, IReadOnlyDictionary<string, FileChurn> churn)
+    internal static List<HotspotFileDto> Rank(IEnumerable<SourceFile> files, IReadOnlyDictionary<string, FileChurn> churn) =>
+        Measure(files, churn, includeUnchanged: false)
+            .OrderByDescending(f => (long)f.Commits * f.CodeLines)
+            .ThenBy(f => f.Path, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// The file city: every counted file at the commit, the ones not changed in the window with
+    /// zero commits, largest first so a cap keeps the skyline.
+    /// </summary>
+    internal static List<HotspotFileDto> City(IEnumerable<SourceFile> files, IReadOnlyDictionary<string, FileChurn> churn) =>
+        Measure(files, churn, includeUnchanged: true)
+            .OrderByDescending(f => f.CodeLines)
+            .ThenBy(f => f.Path, StringComparer.Ordinal)
+            .ToList();
+
+    private static List<HotspotFileDto> Measure(IEnumerable<SourceFile> files, IReadOnlyDictionary<string, FileChurn> churn, bool includeUnchanged)
     {
         var analyzer = new CodeMetricsAnalyzer();
         var ranked = new List<HotspotFileDto>();
         foreach (var file in files)
         {
-            if (!churn.TryGetValue(file.Path, out var change)) continue;
+            if (!churn.TryGetValue(file.Path, out var change))
+            {
+                if (!includeUnchanged) continue;
+                change = new FileChurn(0, 0);
+            }
 
             var metrics = analyzer.Analyze(file.Path, file.Extension, file.Content);
             if (metrics.CodeLines == 0) continue;
@@ -99,9 +125,6 @@ public sealed class GetRepositoryHotspotsQueryHandler(
             });
         }
 
-        return ranked
-            .OrderByDescending(f => (long)f.Commits * f.CodeLines)
-            .ThenBy(f => f.Path, StringComparer.Ordinal)
-            .ToList();
+        return ranked;
     }
 }
