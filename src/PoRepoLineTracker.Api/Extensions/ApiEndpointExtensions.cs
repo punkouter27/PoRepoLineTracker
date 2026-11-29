@@ -6,6 +6,7 @@ using PoRepoLineTracker.Api.Features.Dev;
 using PoRepoLineTracker.Api.Features.Diagnostics;
 using PoRepoLineTracker.Api.Features.GitHub;
 using PoRepoLineTracker.Api.Features.Insights;
+using PoRepoLineTracker.Api.Features.PullRequests;
 using PoRepoLineTracker.Api.Features.Repositories;
 using PoRepoLineTracker.Api.Features.Settings;
 
@@ -42,6 +43,7 @@ public static class ApiEndpointExtensions
         app.MapContributorEndpoints();
         app.MapInsightsEndpoints();
         app.MapCodeHealthEndpoints();
+        app.MapPullRequestEndpoints();
 
         if (isDevOrTest)
         {

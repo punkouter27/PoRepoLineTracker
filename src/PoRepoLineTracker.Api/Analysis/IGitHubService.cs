@@ -62,4 +62,10 @@ public interface IGitHubService
     Task<IReadOnlyDictionary<string, FileChurn>> GetFileChurnAsync(string repositoryPath, DateTime sinceUtc);
 
     Task<IEnumerable<GitHubUserRepositoryDto>> GetUserRepositoriesAsync(string accessToken);
+
+    /// <summary>
+    /// POSTs one GraphQL request (already-serialised JSON) to api.github.com/graphql with the
+    /// given token. Never throws on a GitHub error status: the reply comes back as-is.
+    /// </summary>
+    Task<GitHubGraphQLResponse> PostGraphQLAsync(string accessToken, string requestJson, CancellationToken cancellationToken = default);
 }

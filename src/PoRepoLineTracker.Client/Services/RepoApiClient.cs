@@ -36,6 +36,19 @@ public sealed class RepoApiClient(HttpClient http)
     public Task<HotspotsDto?> GetHotspotsAsync(RepositoryId repositoryId, int days, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/hotspots/{days}", AppJsonSerializerContext.Default.HotspotsDto, ct);
 
+    /// <summary>The metrics, or the server's <see cref="ErrorResponse"/> (its Code says which GitHub failure) — never throws on a status.</summary>
+    public async Task<(PullRequestMetricsDto? Metrics, ErrorResponse? Error)> GetPullRequestMetricsAsync(RepositoryId repositoryId, int days, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"/api/repositories/{repositoryId}/pull-requests?days={days}", ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.PullRequestMetricsDto, ct), null);
+
+        ErrorResponse? error = null;
+        try { error = await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.ErrorResponse, ct); }
+        catch (System.Text.Json.JsonException) { }
+        return (null, error is { Detail.Length: > 0 } ? error : new ErrorResponse { Status = (int)response.StatusCode, Detail = $"The server answered {(int)response.StatusCode}." });
+    }
+
     public Task<PortfolioInsightsDto?> GetPortfolioInsightsAsync(CancellationToken ct = default) =>
         http.GetAppJsonAsync("/api/insights/portfolio", AppJsonSerializerContext.Default.PortfolioInsightsDto, ct);
 
