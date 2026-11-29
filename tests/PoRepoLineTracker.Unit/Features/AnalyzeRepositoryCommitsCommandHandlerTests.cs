@@ -203,14 +203,15 @@ public class AnalyzeRepositoryCommitsCommandHandlerTests
         GivenStoredCommits(repoId, StoredCommit("existing-sha", linesAdded: 10, linesRemoved: 5));
 
         _gitHubService.CountLinesInCommitAsync(Arg.Any<string>(), "new-sha", Arg.Any<IEnumerable<string>>())
-            .Returns(new Dictionary<string, int> { { ".cs", 100 }, { ".js", 50 } });
+            .Returns(new Dictionary<string, LineBreakdown> { { ".cs", new(100, 20, 10) }, { ".js", new(50, 5, 1) } });
         _gitHubService.CountLinesInCommitAsync(Arg.Any<string>(), "fail-sha", Arg.Any<IEnumerable<string>>())
             .ThrowsAsync(new InvalidOperationException("boom"));
 
         await _sut.Handle(new AnalyzeRepositoryCommitsCommand(repoId), CancellationToken.None);
 
         await _dataService.Received(1).AddCommitLineCountAsync(Arg.Is<CommitLineCount>(c =>
-            c.CommitSha == "new-sha" && c.TotalLines == 150));
+            c.CommitSha == "new-sha" && c.TotalLines == 150 && c.CommentLines == 25 && c.BlankLines == 11
+            && c.LinesByFileType[".cs"] == 100 && c.CommentLinesByFileType![".js"] == 5 && c.BlankLinesByFileType![".cs"] == 10));
         await _gitHubService.DidNotReceive().CountLinesInCommitAsync(Arg.Any<string>(), "existing-sha", Arg.Any<IEnumerable<string>>());
 
         // One row write per run: the date and the attempt stamp go together.

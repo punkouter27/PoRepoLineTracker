@@ -66,7 +66,7 @@ public sealed class GitHubServiceCountingTests : IDisposable
         return output;
     }
 
-    private Task<Dictionary<string, int>> CountAsync(string sha) =>
+    private Task<Dictionary<string, LineBreakdown>> CountAsync(string sha) =>
         _sut.CountLinesInCommitAsync(_repoPath, sha, CountedExtensions);
 
     [Fact]
@@ -77,14 +77,24 @@ public sealed class GitHubServiceCountingTests : IDisposable
             ("src/notes.txt", "not counted\nnot counted\n"));
 
         var counts = await CountAsync(sha);
-        counts.Should().ContainKey(".cs").WhoseValue.Should().Be(2);
+        counts.Should().ContainKey(".cs").WhoseValue.Code.Should().Be(2);
         counts.Should().NotContainKey(".txt");
 
         var caseInsensitiveCounts = await _sut.CountLinesInCommitAsync(_repoPath, sha, [".CS"]);
-        caseInsensitiveCounts.Should().ContainKey(".cs").WhoseValue.Should().Be(2);
+        caseInsensitiveCounts.Should().ContainKey(".cs").WhoseValue.Code.Should().Be(2);
 
         var unknownCounts = await CountAsync(new string('a', 40));
         unknownCounts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CommitCounts_CarryTheCodeCommentBlankSplit_SummedAcrossTheTree()
+    {
+        var sha = Commit(
+            ("a.cs", "// header\n\nvar x = 1;\n"),
+            ("deep/b.cs", "/* one\n two */\nvar y = 2;\n\n"));
+
+        (await CountAsync(sha))[".cs"].Should().Be(new LineBreakdown(Code: 2, Comment: 3, Blank: 2));
     }
 
     [Fact]
@@ -120,8 +130,8 @@ public sealed class GitHubServiceCountingTests : IDisposable
         var firstCounts = await CountAsync(first);
         var secondCounts = await CountAsync(second);
 
-        firstCounts[".cs"].Should().Be(4);
-        secondCounts[".cs"].Should().Be(5);
+        firstCounts[".cs"].Code.Should().Be(4);
+        secondCounts[".cs"].Code.Should().Be(5);
 
         var emptyCommit = Commit();
         var emptyCounts = await CountAsync(emptyCommit);
@@ -134,17 +144,17 @@ public sealed class GitHubServiceCountingTests : IDisposable
         var sha = Commit(("src/a.cs", "var x = 1;\n"), ("src/a.css", "body { color: red; }\n"));
 
         var first = await CountAsync(sha);
-        first[".cs"] = 9_999;
+        first[".cs"] = new LineBreakdown(9_999, 0, 0);
 
         var second = await CountAsync(sha);
-        second[".cs"].Should().Be(1);
+        second[".cs"].Code.Should().Be(1);
 
         var both = await _sut.CountLinesInCommitAsync(_repoPath, sha, [".cs", ".css"]);
         var onlyCs = await _sut.CountLinesInCommitAsync(_repoPath, sha, [".cs"]);
 
         both.Should().ContainKey(".css");
         onlyCs.Should().NotContainKey(".css");
-        onlyCs[".cs"].Should().Be(1);
+        onlyCs[".cs"].Code.Should().Be(1);
     }
 
     [Fact]
@@ -185,12 +195,12 @@ public sealed class GitHubServiceCountingTests : IDisposable
 
         public int ReadsOf(string content) => _read.Count(c => c == content);
 
-        public override async Task<int> CountLinesAsync(Stream stream)
+        public override async Task<LineBreakdown> CountBreakdownAsync(Stream stream)
         {
             using var reader = new StreamReader(stream);
             var content = await reader.ReadToEndAsync();
             _read.Add(content);
-            return content.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+            return new LineBreakdown(content.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length, 0, 0);
         }
     }
 

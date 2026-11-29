@@ -149,30 +149,7 @@
                    EmptyText="@(_repo.LastAnalyzedCommitDate is null ? "No history data yet." : $"No commits in the last {ChartDays} days.")"
                    EmptyHint="@(_repo.LastAnalyzedCommitDate is null ? "Click Re-analyze to start scanning this repository." : "Pick a longer range above to look back further.")">
             <ChildContent>
-                <RadzenChart>
-                    <RadzenAreaSeries Data="@DisplayedLineHistory"
-                                      CategoryProperty="Date"
-                                      ValueProperty="TotalLines"
-                                      Title="@ChartSeriesTitle"
-                                      Stroke="var(--rz-primary)"
-                                      Fill="color-mix(in srgb, var(--primary-color) 14%, transparent)"
-                                      StrokeWidth="3">
-                        <RadzenMarkers MarkerType="@(DisplayedLineHistory.Count <= 60 ? MarkerType.Circle : MarkerType.None)" />
-                        <RadzenSeriesTrendLine Stroke="var(--series-2)" StrokeWidth="2" LineType="LineType.Dashed" />
-                    </RadzenAreaSeries>
-
-                    <RadzenCategoryAxis FormatString="{0:MMM d}"
-                                        Step="@ChartFormat.DateAxisStep(DisplayedLineHistory.Select(d => d.Date))"
-                                        LabelAutoRotation="-45">
-                        <RadzenAxisTitle Text="Date" />
-                        <RadzenGridLines Visible="true" />
-                    </RadzenCategoryAxis>
-                    <RadzenValueAxis Min="0" Formatter="@ChartFormat.Lines">
-                        <RadzenAxisTitle Text="Lines of Code" />
-                        <RadzenGridLines Visible="true" />
-                    </RadzenValueAxis>
-                    <RadzenLegend Visible="false" />
-                </RadzenChart>
+                <LineHistoryChart History="@DisplayedLineHistory" />
             </ChildContent>
         </ChartCard>
 
@@ -266,7 +243,6 @@
         (_lineHistory ?? []).OrderBy(d => d.Date).ToList();
 
     private const string ChartDescription = "Total lines of code by day";
-    private const string ChartSeriesTitle = "Total Lines";
 
     protected override async Task OnInitializedAsync()
     {

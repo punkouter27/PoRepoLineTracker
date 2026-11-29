@@ -98,6 +98,9 @@ internal static class SeedEndpoints
                         [".cs"] = (int)(totalLines * 0.7),
                         [".razor"] = totalLines - (int)(totalLines * 0.7)
                     },
+                    // A plausible code/comment/blank split so the chart's Breakdown view has data.
+                    CommentLines = totalLines / 4,
+                    BlankLines = totalLines / 6,
                     // Two authors so ContributorChart draws more than one series.
                     AuthorName = elapsed % 2 == 0 ? "Ada Lovelace" : "Grace Hopper",
                     AuthorEmail = elapsed % 2 == 0 ? "ada@example.com" : "grace@example.com"

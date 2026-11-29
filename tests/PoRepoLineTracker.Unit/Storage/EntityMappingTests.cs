@@ -35,6 +35,49 @@ public class CommitLineCountEntityTests
         var emptyEntity = new CommitLineCountEntity { LinesByFileTypeJson = "", PartitionKey = "pk", RowKey = "rk" };
         emptyEntity.ToDomainModel().LinesByFileType.Should().BeEmpty();
     }
+
+    [Fact]
+    public void LineSplit_RoundTrips_AndOldRowsWithoutTheColumnsReadAsNull()
+    {
+        var domain = new CommitLineCount
+        {
+            RepositoryId = RepositoryId.New(),
+            CommitSha = "split",
+            TotalLines = 500,
+            LinesByFileType = new Dictionary<string, int> { { ".cs", 500 } },
+            CommentLines = 120,
+            BlankLines = 80,
+            CommentLinesByFileType = new Dictionary<string, int> { { ".cs", 120 } },
+            BlankLinesByFileType = new Dictionary<string, int> { { ".cs", 80 } }
+        };
+
+        var roundTripped = CommitLineCountEntity.FromDomainModel(domain).ToDomainModel();
+        roundTripped.TotalLines.Should().Be(500, "TotalLines stays the code count");
+        roundTripped.CommentLines.Should().Be(120);
+        roundTripped.BlankLines.Should().Be(80);
+        roundTripped.CommentLinesByFileType.Should().BeEquivalentTo(domain.CommentLinesByFileType);
+        roundTripped.BlankLinesByFileType.Should().BeEquivalentTo(domain.BlankLinesByFileType);
+
+        // A row written before the split: Table Storage hands back only the columns it has.
+        var old = new CommitLineCountEntity
+        {
+            PartitionKey = "pk",
+            RowKey = "rk",
+            TotalLines = 42,
+            LinesByFileTypeJson = "{\".cs\":42}"
+        }.ToDomainModel();
+        old.TotalLines.Should().Be(42);
+        old.CommentLines.Should().BeNull();
+        old.BlankLines.Should().BeNull();
+        old.CommentLinesByFileType.Should().BeNull();
+        old.BlankLinesByFileType.Should().BeNull();
+
+        // And a domain object without the split writes no split columns (null, not "null" or 0).
+        var entity = CommitLineCountEntity.FromDomainModel(new CommitLineCount { RepositoryId = RepositoryId.New(), CommitSha = "x" });
+        entity.CommentLines.Should().BeNull();
+        entity.CommentLinesByFileTypeJson.Should().BeNull();
+        entity.BlankLinesByFileTypeJson.Should().BeNull();
+    }
 }
 
 public class GitHubRepositoryEntityTests

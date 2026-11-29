@@ -24,8 +24,8 @@ public sealed class GitHubService : IGitHubService, IDisposable
     /// time on a single background task, and a per-repository semaphore in the analyze handler
     /// keeps a second run off the same repository. Nothing here is touched from two threads.</para>
     /// </summary>
-    private readonly Dictionary<string, Dictionary<string, int>> _treeLineCounts = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> _blobLineCounts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, LineBreakdown>> _treeLineCounts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LineBreakdown> _blobLineCounts = new(StringComparer.Ordinal);
     private string _memoExtensionSignature = string.Empty;
 
     /// <summary>
@@ -178,12 +178,12 @@ public sealed class GitHubService : IGitHubService, IDisposable
     /// Counts a commit's lines by extension. Reads directly from the git object store; no
     /// working-tree checkout is needed.
     /// </summary>
-    public async Task<Dictionary<string, int>> CountLinesInCommitAsync(string repositoryPath, string commitSha, IEnumerable<string> fileExtensionsToCount)
+    public async Task<Dictionary<string, LineBreakdown>> CountLinesInCommitAsync(string repositoryPath, string commitSha, IEnumerable<string> fileExtensionsToCount)
     {
         if (!GitObjectReader.IsRepository(repositoryPath))
         {
             _logger.LogError("Local repository not found or invalid at {RepoPath}. Cannot count lines.", repositoryPath);
-            return new Dictionary<string, int>();
+            return new Dictionary<string, LineBreakdown>();
         }
 
         // Hoisted into a set ONCE per commit. `fileExtensionsToCount` arrives as an
@@ -209,13 +209,13 @@ public sealed class GitHubService : IGitHubService, IDisposable
         if (tree is null)
         {
             _logger.LogWarning("Commit {CommitSha} not found in repository at {RepoPath}", commitSha, repositoryPath);
-            return new Dictionary<string, int>();
+            return new Dictionary<string, LineBreakdown>();
         }
 
         // A copy, because the walk returns cached dictionaries that must not be handed out for the
         // caller to mutate — the root tree of an unchanged commit returns the very instance held
         // in the cache.
-        var counts = new Dictionary<string, int>(await CountTreeAsync(_reader, tree, string.Empty, extensionsToCount));
+        var counts = new Dictionary<string, LineBreakdown>(await CountTreeAsync(_reader, tree, string.Empty, extensionsToCount));
 
         _logger.LogDebug("Counted commit {CommitSha}: {LineCounts}", commitSha, counts);
         return counts;
@@ -324,7 +324,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
     /// depend on where a directory sits, not just what it holds, so the identical subtree appearing
     /// at two paths is legitimately two different answers.</para>
     /// </summary>
-    private async Task<Dictionary<string, int>> CountTreeAsync(GitObjectReader reader, GitTree tree, string currentPath, HashSet<string> fileExtensionsToCount)
+    private async Task<Dictionary<string, LineBreakdown>> CountTreeAsync(GitObjectReader reader, GitTree tree, string currentPath, HashSet<string> fileExtensionsToCount)
     {
         var cacheKey = $"{tree.Sha}\0{currentPath}";
         if (_treeLineCounts.TryGetValue(cacheKey, out var memoised))
@@ -332,7 +332,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
             return memoised;
         }
 
-        var counts = new Dictionary<string, int>();
+        var counts = new Dictionary<string, LineBreakdown>();
 
         foreach (var entry in tree.Entries)
         {
@@ -388,7 +388,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
     /// removes most of these calls; this one catches a file that merely MOVED, whose containing
     /// trees all changed while the blob did not.</para>
     /// </summary>
-    private async Task<int> CountBlobLinesAsync(GitObjectReader reader, string blobSha, string fileExtension)
+    private async Task<LineBreakdown> CountBlobLinesAsync(GitObjectReader reader, string blobSha, string fileExtension)
     {
         var cacheKey = $"{blobSha}\0{fileExtension}";
         if (_blobLineCounts.TryGetValue(cacheKey, out var memoised))
@@ -404,17 +404,17 @@ public sealed class GitHubService : IGitHubService, IDisposable
         if (lineCounter == null)
         {
             _logger.LogWarning("No line counter found for file extension {FileExtension}.", fileExtension);
-            return 0;
+            return default;
         }
 
         if (reader.ReadBlob(blobSha) is not { } content)
         {
             _logger.LogWarning("Blob {BlobSha} is missing from the object store.", blobSha);
-            return 0;
+            return default;
         }
 
         using var contentStream = new MemoryStream(content, writable: false);
-        var lines = await lineCounter.CountLinesAsync(contentStream);
+        var lines = await lineCounter.CountBreakdownAsync(contentStream);
 
         Memoise(_blobLineCounts, cacheKey, lines);
         return lines;
