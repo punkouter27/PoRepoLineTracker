@@ -604,6 +604,33 @@ public sealed class GitHubService : IGitHubService, IDisposable
         }
     }
 
+    public async Task<GitHubGraphQLResponse> PostGraphQLAsync(string accessToken, string requestJson, CancellationToken cancellationToken = default)
+    {
+        // Relative, like user/repos: the named "GitHubClient" supplies the base address, the
+        // User-Agent and the resilience pipeline. Not EnsureSuccess: the caller maps GitHub's
+        // status, rate-limit headers and GraphQL "errors" array to its own answer.
+        using var request = new HttpRequestMessage(HttpMethod.Post, "graphql")
+        {
+            Content = new StringContent(requestJson, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        int? retryAfter = response.Headers.RetryAfter?.Delta is { } delta ? (int)Math.Ceiling(delta.TotalSeconds) : null;
+        // The primary limit says when it resets instead of how long to wait.
+        if (retryAfter is null
+            && Header(response, "X-RateLimit-Remaining") == "0"
+            && long.TryParse(Header(response, "X-RateLimit-Reset"), out var resetEpoch))
+            retryAfter = (int)Math.Max(1, resetEpoch - DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+        return new GitHubGraphQLResponse(response.StatusCode, body, retryAfter, Header(response, "X-OAuth-Scopes"));
+
+        static string? Header(HttpResponseMessage r, string name) =>
+            r.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
+    }
+
     // Private class for deserializing GitHub API response
 
     public void Dispose() => _reader?.Dispose();
@@ -621,3 +648,10 @@ internal sealed class GitHubApiRepository
     public bool fork { get; set; }
     public bool archived { get; set; }
 }
+
+/// <summary>
+/// A raw GitHub GraphQL reply: status, body, how long GitHub asked us to wait (Retry-After, or
+/// the primary limit's reset), and the token's granted scopes (<c>X-OAuth-Scopes</c>; absent for
+/// fine-grained tokens and GitHub Apps).
+/// </summary>
+public sealed record GitHubGraphQLResponse(System.Net.HttpStatusCode Status, string Body, int? RetryAfterSeconds, string? OAuthScopes);

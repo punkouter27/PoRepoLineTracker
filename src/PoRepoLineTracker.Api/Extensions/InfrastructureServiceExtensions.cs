@@ -213,6 +213,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<GetCodeHealthQueryHandler>();
         services.AddScoped<GetCodeHealthTrendQueryHandler>();
         services.AddScoped<GetPortfolioCodeHealthQueryHandler>();
+        services.AddScoped<PoRepoLineTracker.Api.Features.PullRequests.GetPullRequestMetricsQueryHandler>();
 
         // Health checks — all three dependencies share the same registry so /health and
         // /api/diag agree (docs/spec.md §11.3). Names use hyphens to match the documented contract and
