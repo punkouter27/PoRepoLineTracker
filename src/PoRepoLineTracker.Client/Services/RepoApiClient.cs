@@ -36,6 +36,9 @@ public sealed class RepoApiClient(HttpClient http)
     public Task<HotspotsDto?> GetHotspotsAsync(RepositoryId repositoryId, int days, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/hotspots/{days}", AppJsonSerializerContext.Default.HotspotsDto, ct);
 
+    public Task<CoChangeGraphDto?> GetCoChangeGraphAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
+        http.GetAppJsonAsync($"/api/repositories/{repositoryId}/cochange", AppJsonSerializerContext.Default.CoChangeGraphDto, ct);
+
     public Task<PortfolioInsightsDto?> GetPortfolioInsightsAsync(CancellationToken ct = default) =>
         http.GetAppJsonAsync("/api/insights/portfolio", AppJsonSerializerContext.Default.PortfolioInsightsDto, ct);
 

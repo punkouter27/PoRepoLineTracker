@@ -287,6 +287,22 @@ public class GitClient
         return output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>
+    /// The paths each of the newest <paramref name="maxCommits"/> non-merge commits touched
+    /// (<c>--name-only</c>): a record-separator line opens each commit, then one path per line.
+    /// Raw text; the change-coupling graph parses it. <c>core.quotePath=false</c> so non-ASCII
+    /// paths come back as written and match <see cref="TrackedFiles"/>.
+    /// </summary>
+    public string ChangedFilesLog(string repositoryPath, int maxCommits)
+    {
+        RunGitProcess("log --name-only", [
+                "-c", "core.quotePath=false", "log", "--name-only", "--no-renames", "--no-merges",
+                "--format=%x1e", $"--max-count={maxCommits}", "HEAD"
+            ],
+            workingDirectory: repositoryPath, captureOutput: true, out var output);
+        return output;
+    }
+
     /// <summary>The 7-character abbreviated SHA every report shows (or the whole value if shorter).</summary>
     internal static string ShortSha(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
