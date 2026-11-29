@@ -176,6 +176,9 @@
                 <RadzenTabsItem Text="Hotspots" Icon="local_fire_department">
                     <HotspotTreemap RepositoryId="@RepositoryId" Owner="@_repo.Owner" Name="@_repo.Name" Days="@ChartDays" />
                 </RadzenTabsItem>
+                <RadzenTabsItem Text="Coupling" Icon="hub">
+                    <ChangeCouplingCard RepositoryId="@RepositoryId" />
+                </RadzenTabsItem>
             </Tabs>
         </RadzenTabs>
     }

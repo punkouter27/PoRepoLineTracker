@@ -199,6 +199,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<GetLineCountHistoryQueryHandler>();
         services.AddScoped<GetRepositoryPunchcardQueryHandler>();
         services.AddScoped<GetRepositoryHotspotsQueryHandler>();
+        services.AddScoped<GetCoChangeGraphQueryHandler>();
         services.AddScoped<GetAllRepositoriesLineCountHistoryQueryHandler>();
         services.AddScoped<GetFileExtensionPercentagesQueryHandler>();
         services.AddScoped<DeleteRepositoryCommandHandler>();

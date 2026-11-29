@@ -1,0 +1,112 @@
+/* Rooted at the plain .coupling div. The --cc-* colours are read by js/coupling.js from the
+   canvas, so the legend swatches and the dots come from the same tokens. */
+.coupling {
+    --cc-0: var(--series-0);
+    --cc-1: var(--series-1);
+    --cc-2: var(--series-2);
+    --cc-3: var(--series-3);
+    --cc-4: var(--series-4);
+    --cc-5: var(--series-5);
+    --cc-6: var(--series-6);
+    --cc-7: var(--series-7);
+    --cc-8: var(--po-text-muted);
+    --cc-edge: var(--po-text-muted);
+    --cc-surface: var(--rz-base-background-color, #fff);
+    --cc-accent: var(--po-accent);
+    --cc-text: var(--rz-text-color);
+}
+
+.coupling__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem);
+    gap: var(--space-md, 1rem);
+}
+
+@media (max-width: 760px) {
+    .coupling__layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.coupling__stage {
+    position: relative;
+    min-width: 0;
+}
+
+.coupling__canvas {
+    display: block;
+    width: 100%;
+    height: clamp(18rem, 55vh, 34rem);
+    touch-action: manipulation;
+}
+
+.coupling__tip {
+    position: absolute;
+    z-index: 2;
+    max-width: 22rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    background: var(--rz-base-background-color, #fff);
+    border: 1px solid var(--po-border);
+    color: var(--rz-text-color);
+    font-size: 0.75rem;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
+.coupling__side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.coupling__side ::deep .coupling__path {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+}
+
+.coupling__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.coupling__item-path {
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+    font-size: 0.8rem;
+}
+
+.coupling__legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.9rem;
+    margin-top: var(--space-sm, 0.5rem);
+    font-size: 0.75rem;
+    color: var(--rz-text-secondary-color);
+}
+
+.coupling__key {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.coupling__swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+}
+
+.coupling__note {
+    margin: var(--space-sm, 0.5rem) 0 0;
+    font-size: 0.75rem;
+    color: var(--rz-text-secondary-color);
+}

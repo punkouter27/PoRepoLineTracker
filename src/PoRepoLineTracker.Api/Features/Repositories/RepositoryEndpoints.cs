@@ -90,6 +90,19 @@ internal static class RepositoryEndpoints
         })
         .WithName("GetRepositoryHotspots");
 
+        repos.MapGet("/{repositoryId}/cochange", async (RepositoryId repositoryId, HttpContext ctx, GetCoChangeGraphQueryHandler coChangeHandler, IRepositoryDataService repoDataService, CancellationToken cancellationToken) =>
+        {
+            if (!ctx.User.TryGetUserId(out var userId))
+                return Results.Unauthorized();
+
+            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read change coupling for");
+            if (error != null) return error;
+
+            var graph = await coChangeHandler.Handle(new GetCoChangeGraphQuery(repositoryId), cancellationToken);
+            return graph is null ? Results.NotFound() : Results.Ok(graph);
+        })
+        .WithName("GetRepositoryCoChangeGraph");
+
         repos.MapGet("/allcharts/{days}", async (int days, HttpContext ctx, GetAllRepositoriesLineCountHistoryQueryHandler allChartsHandler) =>
         {
             if (!ctx.User.TryGetUserId(out var userId))

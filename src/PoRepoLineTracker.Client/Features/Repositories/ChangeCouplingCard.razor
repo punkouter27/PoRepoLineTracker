@@ -1,0 +1,256 @@
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject RepoApiClient Api
+@inject IJSRuntime JS
+@inject ILogger<ChangeCouplingCard> Logger
+
+@* Change coupling: files that keep changing in the same commits, as a force-directed graph.
+   The layout and drawing live in js/coupling.js (WebGPU compute when the browser has it, the same
+   algorithm on the CPU otherwise); everything around the canvas is Radzen. The canvas is
+   decoration over data that is also here as text: pick a file (on the canvas or in the drop-down)
+   and its most coupled files are listed beside it. *@
+<div class="coupling">
+    <ChartCard Title="Change coupling"
+               Description="Files that change in the same commits; closer and thicker means more often"
+               IsLoading="@_loading"
+               ErrorMessage="@_error"
+               OnRetry="@LoadAsync"
+               IsEmpty="@(_data is null || _data.Nodes.Count == 0)"
+               EmptyIcon="hub"
+               EmptyText="@EmptyText"
+               EmptyHint="@EmptyHint">
+        <ChildContent>
+            @if (_data is { Nodes.Count: > 0 })
+            {
+                <div class="coupling__layout">
+                    <div class="coupling__stage">
+                        <canvas @ref="_canvas" class="coupling__canvas" data-testid="coupling-canvas" role="img"
+                                aria-label="@($"Graph of {_data.Nodes.Count} files and {_data.Edges.Count} change links. The list beside it shows the same links as text.")"></canvas>
+                        <div @ref="_tip" class="coupling__tip" hidden></div>
+                    </div>
+
+                    <aside class="coupling__side">
+                        @* Plain strings (no TextProperty), so trimming cannot break the binding. *@
+                        <RadzenDropDown TValue="string" Data="@_paths" Value="@SelectedPath" Change="@(v => SelectPathAsync(v as string))"
+                                        AllowFiltering="true" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                        AllowClear="true" Placeholder="Pick a file" Style="width: 100%"
+                                        aria-label="Pick a file to see what changes with it" />
+
+                        @if (_selected >= 0)
+                        {
+                            var node = _data.Nodes[_selected];
+                            <RadzenText TextStyle="TextStyle.Subtitle2" class="coupling__path">@node.Path</RadzenText>
+                            <RadzenText TextStyle="TextStyle.Caption">
+                                Changed in @node.Changes.ToString("N0") commit@(node.Changes == 1 ? "" : "s"), coupled to @_neighbours.Count file@(_neighbours.Count == 1 ? "" : "s")
+                            </RadzenText>
+                            <RadzenListBox TValue="string" Data="@_neighbourPaths" Change="@(v => SelectPathAsync(v as string))"
+                                           Style="width: 100%; max-height: 22rem" aria-label="Most coupled files">
+                                <Template Context="item">
+                                    @{ var path = (string)item; }
+                                    <span class="coupling__item">
+                                        <span class="coupling__item-path">@path</span>
+                                        <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="@($"{_neighbours[path]}×")" title="Commits that changed both files" />
+                                    </span>
+                                </Template>
+                            </RadzenListBox>
+                        }
+                        else
+                        {
+                            <RadzenText TextStyle="TextStyle.Body2" class="coupling__hint">
+                                Click a dot or pick a file to list the files that change with it.
+                            </RadzenText>
+                        }
+                    </aside>
+                </div>
+
+                <div class="coupling__legend">
+                    @foreach (var (label, slot) in _legend)
+                    {
+                        <span class="coupling__key"><span class="coupling__swatch" style="background: var(--cc-@slot)"></span>@label</span>
+                    }
+                    <span>Size = changes</span>
+                </div>
+                <p class="coupling__note">
+                    @_data.Nodes.Count files, @_data.Edges.Count.ToString("N0") links from @_data.CommitsScanned.ToString("N0") commits@(_data.CommitsSkipped > 0 ? $"; {_data.CommitsSkipped:N0} commits touching more than 50 files left out" : "").
+                    @if (_engine is not null)
+                    {
+                        <text> Layout: @_engine.</text>
+                    }
+                </p>
+            }
+        </ChildContent>
+    </ChartCard>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RepositoryId RepositoryId { get; set; }
+
+    /// <summary>Colour slots for the busiest top-level directories; the rest share the grey slot 8.</summary>
+    private const int Slots = 8;
+
+    private CoChangeGraphDto? _data;
+    private bool _loading = true;
+    private string? _error;
+    private RepositoryId? _loadedFor;
+
+    private ElementReference _canvas;
+    private ElementReference _tip;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _graph;
+    private DotNetObjectReference<ChangeCouplingCard>? _self;
+    private bool _mountPending;
+    private string? _engine;
+
+    private List<string> _paths = [];
+    private int[] _slots = [];
+    private List<(string Label, int Slot)> _legend = [];
+    private int _selected = -1;
+    private Dictionary<string, int> _neighbours = [];
+    private List<string> _neighbourPaths = [];
+
+    private string? SelectedPath => _selected >= 0 ? _data?.Nodes[_selected].Path : null;
+
+    private string EmptyText => _data is { HasClone: false } or null
+        ? "No history to read for this repository yet."
+        : "No files change together often enough to draw.";
+
+    private string? EmptyHint => _data is { HasClone: false } or null
+        ? "Coupling is read from the server's copy; it appears once the repository is analysed (re-analyse if it was a while ago)."
+        : "Two files need at least two commits in common to be linked.";
+
+    protected override Task OnParametersSetAsync() => _loadedFor == RepositoryId ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadedFor = RepositoryId;
+        _loading = true;
+        _error = null;
+        await UnmountAsync();
+        try
+        {
+            _data = await Api.GetCoChangeGraphAsync(RepositoryId);
+            Prepare();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            _data = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Change coupling unavailable for {RepositoryId}", RepositoryId);
+            _error = $"Could not load change coupling: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Prepare()
+    {
+        _selected = -1;
+        _neighbours = [];
+        _neighbourPaths = [];
+        if (_data is null) return;
+
+        _paths = _data.Nodes.Select(n => n.Path).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // Slots go to directories by how many files they have here, so the biggest areas of the
+        // code get distinct colours, and stay with the directory, never the node's rank.
+        // A top-level directory holding most of the files (the usual src/) is split one level
+        // down, or the whole graph would be one colour.
+        var crowded = _data.Nodes.GroupBy(n => n.Directory).Where(g => g.Key.Length > 0 && g.Count() * 2 > _data.Nodes.Count)
+            .Select(g => g.Key).FirstOrDefault();
+        string Group(CoChangeNodeDto n)
+        {
+            if (n.Directory != crowded) return n.Directory;
+            var parts = n.Path.Split('/');
+            return parts.Length > 2 ? $"{parts[0]}/{parts[1]}" : n.Directory;
+        }
+        var groups = _data.Nodes.Select(Group).ToArray();
+
+        var ranked = groups.GroupBy(g => g)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select((g, i) => (g.Key, Slot: Math.Min(i, Slots)))
+            .ToList();
+        var slotOf = ranked.ToDictionary(r => r.Key, r => r.Slot);
+        _slots = groups.Select(g => slotOf[g]).ToArray();
+        _legend = ranked.Where(r => r.Slot < Slots).Select(r => (r.Key.Length == 0 ? "(root)" : r.Key + "/", r.Slot)).ToList();
+        if (ranked.Count > Slots) _legend.Add(("Other", Slots));
+        _mountPending = _data.Nodes.Count > 0;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_mountPending || _data is null) return;
+        _mountPending = false;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/coupling.js");
+            _self ??= DotNetObjectReference.Create(this);
+            _graph = await _module.InvokeAsync<IJSObjectReference>("mount", _canvas, _tip,
+                JsonSerializer.Serialize(_data, AppJsonSerializerContext.Default.CoChangeGraphDto),
+                string.Join(',', _slots), _self);
+            _engine = await _graph.InvokeAsync<string>("engine");
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            // Decoration: the drop-down and list still answer the question without the canvas.
+            Logger.LogDebug(ex, "Change coupling graph unavailable");
+        }
+    }
+
+    [JSInvokable]
+    public Task OnNodeSelected(int index)
+    {
+        Select(index);
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task SelectPathAsync(string? path)
+    {
+        Select(path is null || _data is null ? -1 : _data.Nodes.FindIndex(n => n.Path == path));
+        if (_graph is null) return;
+        try { await _graph.InvokeVoidAsync("select", _selected); }
+        catch (Exception) { }
+    }
+
+    private void Select(int index)
+    {
+        _selected = _data is not null && index >= 0 && index < _data.Nodes.Count ? index : -1;
+        _neighbours = [];
+        if (_selected >= 0)
+        {
+            foreach (var e in _data!.Edges)
+            {
+                if (e.Source == _selected) _neighbours[_data.Nodes[e.Target].Path] = e.Weight;
+                else if (e.Target == _selected) _neighbours[_data.Nodes[e.Source].Path] = e.Weight;
+            }
+        }
+        _neighbourPaths = _neighbours.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .Take(25).Select(kv => kv.Key).ToList();
+    }
+
+    private async Task UnmountAsync()
+    {
+        _engine = null;
+        if (_graph is null) return;
+        try
+        {
+            await _graph.InvokeVoidAsync("dispose");
+            await _graph.DisposeAsync();
+        }
+        catch (Exception) { }
+        _graph = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await UnmountAsync();
+        try { if (_module is not null) await _module.DisposeAsync(); }
+        catch (Exception) { }
+        _self?.Dispose();
+    }
+}
