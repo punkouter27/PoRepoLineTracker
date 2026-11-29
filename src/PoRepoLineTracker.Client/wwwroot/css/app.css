@@ -155,7 +155,7 @@
    query condition is evaluated before custom properties are resolved, so
    `@media (max-width: var(--bp-md))` is simply an invalid query that never
    matches. There is no build step to expand a `@custom-media` either (see the
-   no-Tailwind note in effects.css). The literals below are therefore the
+   no-Tailwind note in po-motion.css). The literals below are therefore the
    contract — grep this block before inventing a new number.
 
      --bp-shell   768px   viewport. The ONLY viewport breakpoint. Sidebar becomes
@@ -1382,4 +1382,111 @@ code { color: var(--code-color); }
    whole page region is noise — the scroll and the moved focus are the feedback. */
 #main-content:focus {
     outline: none;
+}
+
+/* ─── Repository grid: column chooser popup ──────────────────────────────────
+   RadzenPopup moves itself to the document body, beyond RepositoriesGrid's scoped CSS. */
+.rp-columns-popup {
+    background: var(--rz-base-background-color, var(--surface-raised));
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    box-shadow: var(--glass-shadow, 0 8px 24px rgba(0, 0, 0, 0.12));
+    transform-origin: top right;
+    animation: popIn var(--dur-base, 200ms) var(--ease-spring, ease-out) both;
+}
+.rp-columns-popup__body { display: grid; gap: 0.5rem; padding: 0.75rem 1rem; min-width: 11rem; }
+.rp-columns-popup__title.rp-columns-popup__title { margin: 0; color: var(--text-muted); }
+@keyframes popIn {
+    from { opacity: 0; transform: scale(0.94) translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .rp-columns-popup { animation: none; }
+}
+
+/* ─── View Transitions between routes (js/ui.js, MainLayout) ─────────────────
+   The page content cross-fades with a short rise; the header, sidebar and bottom bar are named
+   so they stay put instead of fading with it. A repository's name morphs from its grid row into
+   the detail page's <h1> (repo-title). Transform and opacity only. */
+.po-header { view-transition-name: po-header; }
+.app-sidebar { view-transition-name: app-sidebar; }
+.bottom-nav { view-transition-name: bottom-nav; }
+.rd-title { view-transition-name: repo-title; }
+
+::view-transition-old(root) { animation: vtOut 140ms var(--ease-standard, ease) both; }
+::view-transition-new(root) { animation: vtIn 240ms var(--ease-out-quint, ease-out) both; }
+::view-transition-group(repo-title) { animation-duration: 320ms; animation-timing-function: var(--ease-out-quint, ease-out); }
+
+@keyframes vtOut { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes vtIn { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ─── Quick switcher (Layout/QuickSwitcherPanel, a Radzen dialog) ─────────── */
+.po-quick-switcher.rz-dialog { padding: 0; overflow: hidden; border-radius: 14px; }
+.po-quick-switcher .rz-dialog-content { padding: 0; }
+.qs { display: grid; }
+.qs__search { display: flex; align-items: center; gap: 0.6rem; padding: 0.85rem 1rem; border-bottom: 1px solid var(--border-light); }
+.qs__search-icon.qs__search-icon { color: var(--text-muted); }
+.qs__input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    font: 500 1.05rem/1.4 var(--po-font, inherit); color: var(--text-primary);
+}
+.qs__list { list-style: none; margin: 0; padding: 0.35rem; max-height: min(55vh, 26rem); overflow-y: auto; }
+.qs__group {
+    padding: 0.6rem 0.65rem 0.25rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em;
+    text-transform: uppercase; color: var(--text-muted);
+}
+.qs__item {
+    display: flex; align-items: center; gap: 0.65rem; padding: 0.55rem 0.65rem; border-radius: 8px;
+    cursor: pointer; color: var(--text-primary);
+    transition: background-color var(--dur-fast, 120ms) ease;
+}
+.qs__item--active { background: color-mix(in srgb, var(--rz-primary) 14%, transparent); }
+.qs__item--active .qs__item-icon.qs__item-icon { color: var(--rz-primary); }
+.qs__item-icon.qs__item-icon { color: var(--text-muted); font-size: 1.15rem; }
+.qs__item-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs__item-hint { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+.qs__empty { padding: 1.25rem; text-align: center; color: var(--text-muted); }
+.qs__footer { padding: 0.5rem 1rem; border-top: 1px solid var(--border-light); font-size: 0.72rem; color: var(--text-muted); }
+.qs kbd, .po-header__search kbd {
+    display: inline-block; min-width: 1.3em; padding: 0 0.3em; margin: 0 1px; border: 1px solid var(--border-light);
+    border-bottom-width: 2px; border-radius: 4px; font: 600 0.68rem/1.5 var(--po-font, inherit); text-align: center;
+    color: var(--text-muted); background: var(--surface-raised, transparent);
+}
+.qs__kbd { flex: none; }
+@media (max-width: 640px) {
+    .qs__footer, .qs__kbd { display: none; }
+}
+
+/* ─── Shell: icon rail (tablets and small laptops) ───────────────────────────
+   Between the phone layout (bottom bar, ≤768px) and a wide desktop the full 240px sidebar cost
+   about a quarter of the well, and the charts paid for it. Here the sidebar is a 68px rail of
+   icons; each link keeps its label for screen readers (clipped, not removed) and as a tooltip
+   (NavMenu's title). The section headings are dropped: with icons alone they label nothing. */
+@media (min-width: 769px) and (max-width: 1100px) {
+    :root { --shell-sidebar-width: 68px; }
+
+    .app-nav .nav-section-label { display: none; }
+
+    .app-nav .app-nav__link.rz-panelmenu-header {
+        justify-content: center;
+        padding: 0.7rem 0;
+        margin: 0.2rem 0.6rem;
+    }
+
+    .app-nav .app-nav__link .rz-menuitem-icon { font-size: 22px; }
+
+    .app-nav .app-nav__link .rz-navigation-item-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        margin: 0;
+        padding: 0;
+    }
 }

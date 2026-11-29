@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="_content/Radzen.Blazor/css/material-dark.css?v=12.1.12" media="(prefers-color-scheme: dark)" />
     <link rel="stylesheet" href="css/po-tokens.css" />
     <link rel="stylesheet" href="css/app.css" />
-    <!-- effects.css AFTER app.css: it redefines glass tokens per theme and layers motion
+    <!-- po-motion.css AFTER app.css: it redefines glass tokens per theme and layers motion
          utilities over the shell, so it must win on equal specificity. -->
     <link rel="stylesheet" href="css/po-motion.css" />
 
@@ -57,6 +57,8 @@
     <!-- Sound, the particle overlay, SVG filters and pointer effects (js/fx.js). Deferred for the
          same reason: it reads prefersReducedMotion and soundOn from the boot script below. -->
     <script src="js/fx.js" defer></script>
+    <!-- Not decoration: the Ctrl+K quick-switcher shortcut and View Transitions between routes (js/ui.js). -->
+    <script src="js/ui.js" defer></script>
     <script>
         // Read once by AnimatedNumber so a count-up tween can skip straight to its target instead
         // of animating, for the same OS preference app.css's reduced-motion block already honours

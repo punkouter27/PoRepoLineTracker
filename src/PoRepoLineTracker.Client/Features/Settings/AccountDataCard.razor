@@ -5,6 +5,7 @@
 @inject DialogService Dialogs
 @inject ILogger<AccountDataCard> Logger
 @inject IJSRuntime JS
+@inject RepositoryCommandClient Commands
 @inject ApiAuthenticationStateProvider AuthStateProvider
 @using Microsoft.AspNetCore.Components.WebAssembly.Hosting
 @inject IWebAssemblyHostEnvironment HostEnv
@@ -45,6 +46,20 @@
 
             <hr class="account-card__rule" />
 
+            @* Was a "Danger Zone" row under the Repositories grid, one misclick below the list the
+               page exists for. Destructive bulk actions belong here, beside account deletion. *@
+            <RadzenText TextStyle="TextStyle.Subtitle2" class="account-card__danger">Remove all repositories</RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2">
+                Stops tracking every repository and deletes their history and clones. Your account and settings stay.
+            </RadzenText>
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                <RadzenButton Text="Remove all repositories" Icon="delete_sweep" ButtonStyle="ButtonStyle.Danger"
+                              Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@RemoveAllAsync"
+                              IsBusy="@_removingAll" BusyText="Removing…" Disabled="@(_removingAll || _deleting)" />
+            </RadzenStack>
+
+            <hr class="account-card__rule" />
+
             <RadzenText TextStyle="TextStyle.Subtitle2" class="account-card__danger">Delete account</RadzenText>
             <RadzenText TextStyle="TextStyle.Body2">
                 Removes your repositories, commit history, code-health snapshots, the clones kept on the server,
@@ -75,23 +90,19 @@
     private static readonly DeleteAccountConfirmationValidator ConfirmValidator = new();
     private readonly DeleteAccountConfirmation _confirm = new();
     private bool _deleting;
+    private bool _removingAll;
+
+    private async Task RemoveAllAsync()
+    {
+        if (_removingAll || !await Commands.ConfirmRemoveAllAsync()) return;
+        _removingAll = true;
+        try { await Commands.RemoveAllAsync(); }
+        finally { _removingAll = false; }
+    }
+
     private ElementReference _card;
 
-    /// <summary>
-    /// A full navigation, not a fetch: the endpoint answers with Content-Disposition: attachment,
-    /// so the browser saves the file and the page stays where it is. /api is outside the service
-    /// worker's cache, so this always reaches the server.
-    /// </summary>
-    private async Task SignOutAsync()
-    {
-        // The service worker keeps this user's /auth/me, repositories and insights for offline reads (apiCacheName in
-        // service-worker.published.js; keep the name in step). Left behind, the next person on this browser would get
-        // them served back while offline. Best-effort: no Cache API means there is nothing cached.
-        try { await JS.InvokeVoidAsync("caches.delete", "porepolinetracker-api-cache"); }
-        catch (JSException) { }
-
-        Navigation.NavigateTo("auth/logout", forceLoad: true);
-    }
+    private Task SignOutAsync() => AccountMenu.SignOutAsync(JS, Navigation);
 
     private void OnDevPersonaChanged(object? value)
     {
@@ -99,6 +110,11 @@
         AuthStateProvider.NotifyAuthenticationStateChanged();
     }
 
+    /// <summary>
+    /// A full navigation, not a fetch: the endpoint answers with Content-Disposition: attachment,
+    /// so the browser saves the file and the page stays where it is. /api is outside the service
+    /// worker's cache, so this always reaches the server.
+    /// </summary>
     private void Download(string? format) =>
         Navigation.NavigateTo(format is null ? "/api/repositories/export" : $"/api/repositories/export?format={format}", forceLoad: true);
 

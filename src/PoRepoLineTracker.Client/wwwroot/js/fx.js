@@ -45,10 +45,18 @@
 
     // ── Sound ───────────────────────────────────────────────────────────────────────────────
     //
-    // All synthesised: oscillators, filtered noise, and a convolver fed a generated impulse for
-    // the reverb. A compressor sits in front of the speakers so cues that overlap (a bulk import
+    // All synthesised: tones, filtered noise, and a convolver fed a generated impulse for the
+    // reverb. A compressor sits in front of the speakers so cues that overlap (a bulk import
     // finishing several repositories at once) stay a level instead of clipping.
-    var audio = null, master = null, wet = null, noiseBuffer = null;
+    //
+    // The voices run in an AudioWorklet (js/fx-synth.worklet.js): one persistent node on the audio
+    // thread, sent a message per note, instead of a fresh oscillator/filter/gain graph per note
+    // built on the main thread. Until the module has loaded (the first cue of a visit) or where
+    // AudioWorklet is missing, the node-graph versions below play the same notes.
+    //
+    // Every voice is panned (equal power) toward where its cause is on screen: an analysis
+    // finishing in a row on the right of the grid sounds from the right.
+    var audio = null, master = null, wet = null, noiseBuffer = null, synth = null;
 
     function context() {
         if (!soundOn()) return null;
@@ -67,9 +75,31 @@
             noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
             var data = noiseBuffer.getChannelData(0);
             for (var i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+            loadSynth(audio);
         }
         if (audio.state === 'suspended') audio.resume().catch(noop);
         return audio;
+    }
+
+    function loadSynth(ctx) {
+        try {
+            if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return;
+            ctx.audioWorklet.addModule('js/fx-synth.worklet.js').then(function () {
+                var node = new AudioWorkletNode(ctx, 'fx-synth', { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
+                node.connect(master, 0);
+                node.connect(wet, 1);
+                synth = node;
+            }).catch(noop);
+        } catch (e) { }
+    }
+
+    // Where on screen something is, as a stereo position: -0.8 at the left edge to +0.8 at the right.
+    function panFor(element) {
+        try {
+            if (!element || !element.getBoundingClientRect) return 0;
+            var r = element.getBoundingClientRect();
+            return Math.max(-0.8, Math.min(0.8, ((r.left + r.width / 2) / Math.max(1, innerWidth)) * 1.6 - 0.8));
+        } catch (e) { return 0; }
     }
 
     // A synthetic room: two channels of noise decaying as a cube. Convolving with it is the whole reverb.
@@ -94,9 +124,25 @@
         return gain;
     }
 
-    function note(frequency, at, length, peak, type, reverb, glideTo) {
+    // Fallback only (no worklet yet): a panner between a voice's envelope and the master bus.
+    function panned(gain, pan) {
+        if (!pan || !audio.createStereoPanner) return gain;
+        gain.disconnect();
+        var p = audio.createStereoPanner();
+        p.pan.value = pan;
+        gain.connect(p);
+        p.connect(master);
+        return gain;
+    }
+
+    function note(frequency, at, length, peak, type, reverb, glideTo, pan) {
+        if (synth) {
+            synth.port.postMessage({ kind: 'tone', when: at, length: length, peak: peak, attack: 0.02, wave: type || 'sine',
+                from: frequency, to: glideTo || frequency, reverb: !!reverb, pan: pan || 0 });
+            return;
+        }
         var osc = audio.createOscillator();
-        var gain = envelope(at, length, peak, 0.02);
+        var gain = panned(envelope(at, length, peak, 0.02), pan);
         osc.type = type || 'sine';
         osc.frequency.setValueAtTime(frequency, at);
         if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, at + length);
@@ -106,10 +152,15 @@
         osc.stop(at + length + 0.03);
     }
 
-    function noise(at, length, peak, type, fromHz, toHz, q) {
+    function noise(at, length, peak, type, fromHz, toHz, q, pan) {
+        if (synth) {
+            synth.port.postMessage({ kind: 'noise', when: at, length: length, peak: peak, attack: Math.min(0.04, length / 4),
+                filter: type, from: fromHz, to: toHz, q: q || 1, pan: pan || 0 });
+            return;
+        }
         var source = audio.createBufferSource();
         var filter = audio.createBiquadFilter();
-        var gain = envelope(at, length, peak, Math.min(0.04, length / 4));
+        var gain = panned(envelope(at, length, peak, Math.min(0.04, length / 4)), pan);
         source.buffer = noiseBuffer;
         source.loop = true;
         filter.type = type;
@@ -139,29 +190,39 @@
         }
     }
 
-    // kind: 'done' or 'failed'. With extensions ('cs,razor,js', most lines first) 'done' becomes
-    // the repository's own chord: its top three file types pick the notes, arpeggiated, then held.
-    window.playCue = function (kind, extensions) {
+    // kind: 'done', 'failed' or 'confirm'. With extensions ('cs,razor,js', most lines first) 'done'
+    // becomes the repository's own chord: its top three file types pick the notes, arpeggiated,
+    // then held. id (optional): the repository, whose grid row places the sound left or right.
+    var lastCue = 0;
+    window.playCue = function (kind, extensions, id) {
+        lastCue = performance.now();
         sound(function (t) {
+            var pan = id ? panFor(row(id)) : 0;
             if (kind === 'failed') {
                 // A falling fifth on two oscillators 12 cents apart, which beat against each other.
                 [293.66, 196].forEach(function (f, i) {
-                    note(f, t + i * 0.18, 0.55, 0.07, 'triangle');
-                    note(f * 1.007, t + i * 0.18, 0.55, 0.05, 'triangle');
+                    note(f, t + i * 0.18, 0.55, 0.07, 'triangle', false, 0, pan);
+                    note(f * 1.007, t + i * 0.18, 0.55, 0.05, 'triangle', false, 0, pan);
                 });
+                return;
+            }
+            if (kind === 'confirm') {
+                // Saved / added: a soft rising major third with a touch of room. Quieter than 'done'.
+                note(783.99, t, 0.28, 0.05, 'sine', true, 0, pan);
+                note(987.77, t + 0.07, 0.42, 0.05, 'sine', true, 0, pan);
                 return;
             }
             var list = split(extensions).slice(0, 3);
             if (!list.length) {
-                note(659.25, t, 0.32, 0.12);
-                note(880, t + 0.14, 0.32, 0.12);
+                note(659.25, t, 0.32, 0.12, 'sine', false, 0, pan);
+                note(880, t + 0.14, 0.32, 0.12, 'sine', false, 0, pan);
                 return;
             }
             var d = 5 + hash(list[0]) % 5;
-            note(degree(d - 5), t, 1.6, 0.05, 'sine', true);
+            note(degree(d - 5), t, 1.6, 0.05, 'sine', true, 0, pan);
             list.forEach(function (extension, i) {
                 if (i > 0) d += 2 + hash(extension) % 2;
-                note(degree(d), t + i * 0.09, 1.4 - i * 0.1, 0.08, 'triangle', true);
+                note(degree(d), t + i * 0.09, 1.4 - i * 0.1, 0.08, 'triangle', true, 0, pan);
             });
         });
     };
@@ -169,12 +230,69 @@
     // One soft blip per progress frame, pitched by lines per commit. Throttled: a fast analysis
     // pushes frames faster than a tick can ring.
     var lastTick = 0;
-    function tick(lines, commits) {
+    function tick(lines, commits, pan) {
         var now = performance.now();
         if (now - lastTick < 90) return;
         lastTick = now;
         var perCommit = lines / Math.max(1, commits);
-        sound(function (t) { note(degree(10 + Math.min(9, Math.log2(1 + perCommit) / 1.6)), t, 0.1, 0.035, 'sine', true); });
+        sound(function (t) { note(degree(10 + Math.min(9, Math.log2(1 + perCommit) / 1.6)), t, 0.1, 0.035, 'sine', true, 0, pan); });
+    }
+
+    // ── UI feedback sounds ─────────────────────────────────────────────────────────────────
+    //
+    // Hover ticks on navigation targets: a 25 ms high click at about -32 dB, panned to where the
+    // pointer is, at most one per 70 ms and only on entering a new target. They never create or
+    // resume the AudioContext — hovering is not a user gesture, and a context started without one
+    // stays suspended — so they are heard only once some click has woken the sound (any cue or
+    // the Settings switch). Touch has no hover, so phones get none.
+    var HOVER = '.app-nav__link, .bottom-nav-link, .rz-data-row, .rp-repo-card, .qs__item, .rz-tabview-nav li, '
+        + '.po-header__search, .po-header__settings, .rz-navigation-item-link, .rz-menuitem, .rz-selectbar .rz-button';
+    var hovered = null, lastHover = 0;
+    function hoverTicks() {
+        document.addEventListener('pointerover', function (e) {
+            if (e.pointerType === 'touch' || !audio || audio.state !== 'running' || !soundOn()) return;
+            var target = e.target && e.target.closest ? e.target.closest(HOVER) : null;
+            if (!target || target === hovered) return;
+            hovered = target;
+            var now = performance.now();
+            if (now - lastHover < 70) return;
+            lastHover = now;
+            var pan = Math.max(-0.8, Math.min(0.8, (e.clientX / Math.max(1, innerWidth)) * 1.6 - 0.8));
+            var t = audio.currentTime + 0.005;
+            note(2400, t, 0.025, 0.025, 'sine', false, 1700, pan);
+        }, { passive: true });
+        document.addEventListener('pointerout', function (e) {
+            if (hovered && !hovered.contains(e.relatedTarget)) hovered = null;
+        }, { passive: true });
+    }
+
+    // Confirmation chime on every success toast (saved, added, imported, re-analysis queued), and
+    // the soft 'failed' fall on error toasts: one observer on Radzen's notification host instead
+    // of a call at each of the half-dozen places that raise one. The toast's position pans it.
+    function toastChimes() {
+        if (typeof MutationObserver === 'undefined') return;
+        new MutationObserver(function (records) {
+            for (var r = 0; r < records.length; r++) {
+                var added = records[r].addedNodes;
+                for (var i = 0; i < added.length; i++) {
+                    var node = added[i];
+                    if (node.nodeType !== 1) continue;
+                    var item = node.matches && node.matches('.rz-notification-item') ? node
+                        : node.querySelector ? node.querySelector('.rz-notification-item') : null;
+                    if (!item) continue;
+                    var ok = item.classList.contains('rz-notification-success');
+                    var bad = item.classList.contains('rz-notification-error');
+                    if (!ok && !bad) continue;
+                    if (performance.now() - lastCue < 1500) return; // the cue that raised it already sounded
+                    var pan = panFor(item);
+                    sound(function (t) {
+                        if (ok) { note(783.99, t, 0.28, 0.045, 'sine', true, 0, pan); note(987.77, t + 0.07, 0.42, 0.045, 'sine', true, 0, pan); }
+                        else { note(293.66, t, 0.45, 0.05, 'triangle', false, 0, pan); note(220, t + 0.15, 0.5, 0.05, 'triangle', false, 0, pan); }
+                    });
+                    return; // one chime per batch of toasts
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
     }
 
     // ── Particle overlay ───────────────────────────────────────────────────────────────────
@@ -501,7 +619,7 @@
 
     // ── Pointer surfaces ───────────────────────────────────────────────────────────────────
     //
-    // .u-glass gets --mx/--my (a specular highlight follows the pointer, effects.css). .u-holo
+    // .u-glass gets --mx/--my (a specular highlight follows the pointer, po-motion.css). .u-holo
     // tilts toward the pointer on a spring and moves its foil (--rx, --ry, --fx, --fy, --hyp); on
     // a phone, device tilt drives the same targets.
     var springs = new Map(), springing = false, lastSpring = 0;
@@ -615,8 +733,8 @@
         progress: function (id, commits, lines, extensions) {
             try {
                 if (commits <= 0 && lines <= 0) return;
-                tick(lines, commits);
                 var from = row(id);
+                tick(lines, commits, panFor(from));
                 if (!from || !visible()) return;
                 var a = from.getBoundingClientRect();
                 riverTarget = document.querySelector('[data-fx="lines"]');
@@ -751,5 +869,10 @@
         injectFilters();
         pointerSurfaces();
         embers();
+    } catch (e) { }
+    // Sound is independent of the visual switch: these run with effects off too.
+    try {
+        hoverTicks();
+        toastChimes();
     } catch (e) { }
 })();

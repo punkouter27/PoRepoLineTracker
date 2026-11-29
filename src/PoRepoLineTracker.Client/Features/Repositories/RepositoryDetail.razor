@@ -23,6 +23,32 @@
 
 <div class="app-stack">
 
+    @* ─── Compact sticky bar ─────────────────────────────────────────────────────
+       Once the hero has scrolled away, the repository's name, size and state slide in at the top of the
+       well, so the key facts stay in view while you read the tabs. Pure CSS: a scroll-driven animation
+       on transform and opacity (po-motion rules: compositor only). Browsers without scroll timelines
+       never show it; the hero is still there at the top. Hidden from assistive tech: it repeats the h1. *@
+    @if (_repo is not null)
+    {
+        <div class="rd-sticky" aria-hidden="true">
+            <div class="rd-sticky__bar">
+                <span class="rd-sticky__name">@_repo.Owner/@_repo.Name</span>
+                @if (_repoLatestLines > 0)
+                {
+                    <span class="rd-sticky__fact"><strong>@_repoLatestLines.ToString("N0")</strong> lines</span>
+                }
+                @if (_repo.LastAnalyzedCommitDate.HasValue)
+                {
+                    <span class="rd-sticky__fact">last commit @ChartFormat.RelativeTime(_repo.LastAnalyzedCommitDate)</span>
+                }
+                @if (_isReanalyzing)
+                {
+                    <span class="rd-sticky__fact rd-sticky__fact--busy">re-analyzing…</span>
+                }
+            </div>
+        </div>
+    }
+
     @* ─── Hero ──────────────────────────────────────────────────────────────── *@
     <PageHero>
         <Heading>
@@ -127,13 +153,38 @@
         @if (_isReanalyzing)
         {
             <RadzenCard class="rd-progress-card">
-                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem">
-                    <RadzenIcon Icon="sync" class="spin-icon rd-progress-icon" />
-                    <RadzenStack Gap="0.1rem">
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="1rem">
+                    @* Determinate once the job knows its commit count (the same frames the grid's Status cell
+                       reads); a spinner only for the clone/fetch steps before that. *@
+                    @if (_progress is { CommitsTotal: > 0 } frame)
+                    {
+                        <RadzenProgressBarCircular Mode="ProgressBarMode.Determinate" Value="@frame.ProgressPercent" ShowValue="true"
+                                                   Size="ProgressBarCircularSize.Medium" class="rd-progress-ring"
+                                                   aria-label="@($"Re-analysis {frame.ProgressPercent}% complete")" />
+                    }
+                    else
+                    {
+                        <RadzenProgressBarCircular Mode="ProgressBarMode.Indeterminate" ShowValue="false"
+                                                   Size="ProgressBarCircularSize.Medium" class="rd-progress-ring"
+                                                   aria-label="Re-analysis starting" />
+                    }
+                    <RadzenStack Gap="0.1rem" class="rd-progress-text">
                         <RadzenText TextStyle="TextStyle.Subtitle2" class="rd-progress-title">Re-analysis in progress</RadzenText>
-                        <RadzenText TextStyle="TextStyle.Caption" class="rd-muted-tight">Commits are being scanned. This page will refresh automatically when complete.</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Caption" class="rd-muted-tight" role="status">
+                            @if (_progress is { } step)
+                            {
+                                @step.StepDescription
+                                @if (step.CommitsTotal > 0)
+                                {
+                                    <span> · @step.CommitsProcessed.ToString("N0") / @step.CommitsTotal.ToString("N0") commits</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>Queued. This page refreshes automatically when it completes.</span>
+                            }
+                        </RadzenText>
                     </RadzenStack>
-                    <RadzenProgressBar Mode="ProgressBarMode.Indeterminate" class="rd-progress-bar" />
                 </RadzenStack>
             </RadzenCard>
         }
@@ -210,6 +261,10 @@
     private bool _isPageLoading = true;
     private bool _isLoadingChart = false;
     private bool _isReanalyzing = false;
+
+    /// <summary>The latest running frame of this page's re-analysis, for the progress ring. Null before the first.</summary>
+    private AnalysisProgressDto? _progress;
+
     /// <summary>
     /// The one range for the page, so its three charts cannot disagree on open. The choices and
     /// the default (180 days) are ChartRangeSelector's — see <see cref="ChartFormat.RangeDays"/>.
@@ -324,6 +379,20 @@
     /// the parameter rather than the click. Skipped until the first load has run: on the way in
     /// OnInitializedAsync fetches for whatever the URL already says.
     /// </summary>
+    /// <summary>
+    /// The route transition from the grid holds its "new" snapshot until this page's title exists, so the clicked
+    /// row's name can morph into the <c>h1</c> (MainLayout leaves ui.end to this page for repository routes; js/ui.js
+    /// releases it on its own after a short timeout if the repository is slow to load).
+    /// </summary>
+    private bool _transitionReleased;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_transitionReleased || (_repo is null && _isPageLoading)) return;
+        _transitionReleased = true;
+        try { await JS.InvokeVoidAsync("ui.end"); } catch (Exception) { }
+    }
+
     protected override Task OnParametersSetAsync() =>
         _loadedId != Guid.Empty && _loadedId != Id ? LoadRepositoryAsync()
         : _repo is not null && _loadedDays != -1 && _loadedDays != ChartDays
@@ -405,9 +474,18 @@
     /// </summary>
     private async Task OnAnalysisProgressAsync(AnalysisProgressDto progress)
     {
-        if (_disposed || !_isReanalyzing || progress.IsRunning || progress.RepositoryId != RepositoryId) return;
+        if (_disposed || !_isReanalyzing || progress.RepositoryId != RepositoryId) return;
+
+        // A running frame only moves the progress ring.
+        if (progress.IsRunning)
+        {
+            _progress = progress;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
 
         _isReanalyzing = false;
+        _progress = null;
         _watcher.StopWatching(RepositoryId);
 
         if (progress.ErrorMessage is null)

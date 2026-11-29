@@ -1,0 +1,125 @@
+@using PoRepoLineTracker.Client.Services
+@inject RepoApiClient Api
+@inject NavigationManager Navigation
+@inject DialogService Dialogs
+
+@* The quick switcher's body (opened by QuickSwitcherService). A filter box over every tracked repository and every
+   page; arrows move, Enter goes, Esc closes (the dialog's own). A listbox pattern: the input keeps focus and points
+   at the active option with aria-activedescendant, so a screen reader follows the highlight. *@
+<div class="qs" @onkeydown="OnKeyDown">
+    <div class="qs__search">
+        <RadzenIcon Icon="search" class="qs__search-icon" />
+        <input @ref="_input" class="qs__input" type="text" placeholder="Jump to a repository or page…" autocomplete="off"
+               spellcheck="false" role="combobox" aria-expanded="true" aria-controls="qs-list" aria-label="Jump to"
+               aria-activedescendant="@(Results.Count > 0 ? $"qs-opt-{_active}" : null)"
+               value="@_query" @oninput="OnInput" />
+        <kbd class="qs__kbd">Esc</kbd>
+    </div>
+    <ul id="qs-list" class="qs__list" role="listbox" aria-label="Results">
+        @if (Results.Count == 0)
+        {
+            <li class="qs__empty">@(_repositories is null ? "Loading repositories…" : "Nothing matches.")</li>
+        }
+        @for (var i = 0; i < Results.Count; i++)
+        {
+            var index = i;
+            var item = Results[i];
+            if (i == 0 || Results[i - 1].Group != item.Group)
+            {
+                <li class="qs__group" role="presentation">@item.Group</li>
+            }
+            <li id="@($"qs-opt-{index}")" role="option" aria-selected="@(index == _active ? "true" : "false")"
+                class="@($"qs__item {(index == _active ? "qs__item--active" : "")}")"
+                @onclick="@(() => Go(item))" @onmousemove="@(() => _active = index)">
+                <RadzenIcon Icon="@item.Icon" class="qs__item-icon" />
+                <span class="qs__item-text">@item.Label</span>
+                @if (item.Hint is not null)
+                {
+                    <span class="qs__item-hint">@item.Hint</span>
+                }
+            </li>
+        }
+    </ul>
+    <div class="qs__footer"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> open · <kbd>Ctrl</kbd>+<kbd>K</kbd> anywhere</div>
+</div>
+
+@code {
+    private sealed record Entry(string Group, string Label, string Href, string Icon, string? Hint);
+
+    private static readonly Entry[] Pages =
+    [
+        new("Pages", "Repositories", AppRoutes.Repositories, "list", null),
+        new("Pages", "Insights — this year", AppRoutes.Insights, "insights", null),
+        new("Pages", "Insights — all time", AppRoutes.Insights + "/all", "timeline", null),
+        new("Pages", "Insights — code health", AppRoutes.Insights + "/health", "health_and_safety", null),
+        new("Pages", "Settings", AppRoutes.Settings, "tune", null),
+        new("Pages", "System status", AppRoutes.Diag, "monitor_heart", null),
+    ];
+
+    private ElementReference _input;
+    private string _query = string.Empty;
+    private int _active;
+    private List<Entry>? _repositories;
+
+    private List<Entry> Results
+    {
+        get
+        {
+            var all = (_repositories ?? []).Concat(Pages);
+            if (string.IsNullOrWhiteSpace(_query)) return [.. all.Take(12)];
+            var terms = _query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return [.. all.Where(e => terms.All(t => e.Label.Contains(t, StringComparison.OrdinalIgnoreCase))).Take(12)];
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var repositories = await Api.GetRepositoriesAsync() ?? [];
+            _repositories =
+            [
+                .. repositories
+                    .OrderByDescending(r => r.LastAnalyzedCommitDate ?? DateTime.MinValue)
+                    .Select(r => new Entry("Repositories", $"{r.Owner}/{r.Name}", AppRoutes.ForRepository(r.Id), "folder_open",
+                        ChartFormat.RelativeTime(r.LastAnalyzedCommitDate) is { Length: > 0 } when ? when : null))
+            ];
+        }
+        catch (Exception)
+        {
+            _repositories = []; // pages still work
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try { await _input.FocusAsync(); } catch (Exception) { }
+        }
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        _query = e.Value as string ?? string.Empty;
+        _active = 0;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        var count = Results.Count;
+        if (count == 0) return;
+        switch (e.Key)
+        {
+            case "ArrowDown": _active = (_active + 1) % count; break;
+            case "ArrowUp": _active = (_active - 1 + count) % count; break;
+            case "Enter": Go(Results[Math.Min(_active, count - 1)]); break;
+        }
+    }
+
+    private void Go(Entry entry)
+    {
+        Dialogs.Close();
+        Navigation.NavigateTo(entry.Href);
+    }
+}

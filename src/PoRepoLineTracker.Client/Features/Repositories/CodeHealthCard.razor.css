@@ -59,15 +59,36 @@
 }
 
 .health__grade {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 132px;
+    height: 118px;
+    flex: none;
+}
+
+.health__grade ::deep .health__gauge {
+    width: 132px;
+    height: 132px;
+    position: absolute;
+    inset: 0 0 auto 0;
+}
+
+/* The value arc fades in on first paint (opacity only; SVG paths scale about the origin, not their centre). */
+.health__grade ::deep .health__gauge path:last-of-type {
+    animation: gaugeSweep 0.9s var(--ease-out-quint, ease-out) both;
+}
+@keyframes gaugeSweep { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .health__grade ::deep .health__gauge path:last-of-type { animation: none; }
+}
+
+.health__gauge-centre {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    min-width: 88px;
-    padding: 0.5rem 0.85rem;
-    border-radius: 12px;
-    border: 1px solid var(--border-light);
-    background: var(--bg-tertiary);
+    margin-top: 6px;
 }
 
 .health__grade-letter {

@@ -3,6 +3,12 @@
 @using PoRepoLineTracker.Client.Services
 @using Radzen
 @using Radzen.Blazor
+@using Microsoft.AspNetCore.Components.Routing
+@implements IAsyncDisposable
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject QuickSwitcherService QuickSwitcher
+@inject AuthenticationStateProvider AuthState
 
 
 @* Radzen's own matchMedia wrapper — see OnMobileChanged for why this replaced a one-shot
@@ -90,6 +96,80 @@
     private ElementReference _mainContent;
 
     private async Task SkipToMainAsync() => await _mainContent.FocusAsync();
+
+    // ─── Quick switcher shortcut and route transitions (js/ui.js) ────────────────────────────
+
+    private DotNetObjectReference<MainLayout>? _self;
+    private IDisposable? _locationChanging;
+    private bool _transitioning;
+    private bool _detailEndsTransition;
+
+    protected override void OnInitialized() =>
+        _locationChanging = Navigation.RegisterLocationChangingHandler(OnLocationChangingAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _self = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("ui.shortcuts", _self);
+            }
+
+            // The new route's first render is on screen: let the browser cross-fade to it. A repository's detail
+            // page releases it itself, once its title is there to morph into.
+            if (_transitioning)
+            {
+                _transitioning = false;
+                if (!_detailEndsTransition) await JS.InvokeVoidAsync("ui.end");
+            }
+        }
+        catch (Exception)
+        {
+            // Decoration and a shortcut; the page works without either.
+        }
+    }
+
+    [JSInvokable]
+    public async Task OpenQuickSwitcher()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true) await QuickSwitcher.OpenAsync();
+    }
+
+    /// <summary>
+    /// A route change (not a query-string replace, which the search box does per keystroke) runs as a View Transition:
+    /// ui.begin resolves once the browser has the old snapshot, then Blazor renders the new page. Not from Settings,
+    /// whose unsaved-changes guard can cancel the navigation behind a confirm dialog — a frozen snapshot would hide it.
+    /// </summary>
+    private async ValueTask OnLocationChangingAsync(LocationChangingContext context)
+    {
+        try
+        {
+            var from = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+            var to = Navigation.ToAbsoluteUri(context.TargetLocation).AbsolutePath.TrimEnd('/');
+            if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)
+                || from.StartsWith(AppRoutes.Settings, StringComparison.OrdinalIgnoreCase)) return;
+
+            var prefix = AppRoutes.Repositories + "/";
+            var repoId = to.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? to[prefix.Length..] : null;
+            await JS.InvokeVoidAsync("ui.begin", context.CancellationToken, repoId);
+            _transitioning = true;
+            _detailEndsTransition = repoId is not null;
+        }
+        catch (Exception)
+        {
+            // No transition; the navigation itself is unaffected.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _locationChanging?.Dispose();
+        try { await JS.InvokeVoidAsync("ui.unshortcuts"); } catch (Exception) { }
+        _self?.Dispose();
+    }
 
     protected override void OnParametersSet() => _errorBoundary?.Recover();
 

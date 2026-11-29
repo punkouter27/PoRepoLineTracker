@@ -56,6 +56,9 @@ builder.Services.AddScoped<DialogService>();
 builder.Services.AddScoped<NotificationService>();
 // Not opened by app code, but RadzenChart injects it to draw series tooltips.
 builder.Services.AddScoped<TooltipService>();
+// The repository grid's row menu (overflow button and right-click).
+builder.Services.AddScoped<ContextMenuService>();
+builder.Services.AddScoped<PoRepoLineTracker.Client.Layout.QuickSwitcherService>();
 
 await builder.Build().RunAsync();
 

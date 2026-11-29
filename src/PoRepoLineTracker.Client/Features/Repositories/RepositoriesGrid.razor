@@ -6,6 +6,8 @@
 @using Radzen
 @using Radzen.Blazor
 @inject IJSRuntime JS
+@inject ContextMenuService ContextMenu
+@inject NavigationManager Navigation
 @inject PoRepoLineTracker.Client.Services.AnalysisFeedClient Feed
 @implements IDisposable
 
@@ -63,6 +65,21 @@
                custom markup with no header row to click. Hidden from the table view by CSS.
                Both write the same _sortProperty the grid's own Sort event writes, so the two
                views never disagree about which column is sorted. *@
+            @* Columns: an icon in the toolbar, beside the search. Radzen's own picker is a full-width
+               "6 columns showing" dropdown on a row of its own above the header, which spent a line
+               of the card on a setting changed once. Table view only; the cards show fixed facts. *@
+            <div class="rp-table-only">
+                <RadzenButton @ref="_columnsButton" Icon="view_column" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light"
+                              Variant="Variant.Text" Click="@ToggleColumnsAsync"
+                              title="Choose columns" aria-label="Choose columns" data-testid="repositories-columns" />
+                <RadzenPopup @ref="_columnsPopup" Lazy="true" class="rp-columns-popup">
+                    <div class="rp-columns-popup__body">
+                        <RadzenText TextStyle="TextStyle.Overline" class="rp-columns-popup__title">Columns</RadzenText>
+                        <RadzenCheckBoxList TValue="string" Data="@PickableTitles" Value="@ShownTitles" Change="@OnColumnsChanged"
+                                            Orientation="Orientation.Vertical" aria-label="Visible columns" />
+                    </div>
+                </RadzenPopup>
+            </div>
             <div class="rp-sort-controls">
                 @* Plain strings (no TextProperty/ValueProperty), so trimming cannot break the binding. *@
                 <RadzenDropDown TValue="string" Data="@SortLabels" Value="@SortLabelFor(_sortProperty)"
@@ -134,8 +151,9 @@ else
                     AllowSorting="true"
                     AllowPaging="false"
                     AllowColumnResize="true"
-                    AllowColumnPicking="true"
-                    PickedColumnsChanged="@OnPickedColumnsChanged"
+                    ExpandMode="DataGridExpandMode.Single"
+                    RowExpand="@OnRowExpand"
+                    CellContextMenu="@(args => OpenRowMenu(args, args.Data))"
                     Sort="@OnSort"
                     Responsive="true"
                     RowRender="@OnRowRender"
@@ -143,6 +161,62 @@ else
                     Density="Density.Compact"
                     class="rp-grid">
         <EmptyTemplate><span class="rp-table-empty">No matching repositories.</span></EmptyTemplate>
+        @* The expander: a quick look without leaving the list — the year's growth and what the
+           code is written in. File types are fetched when a row first opens (one request, kept
+           for the visit); the growth line is the history the page already holds. *@
+        <Template Context="row">
+            <div class="rp-detail" data-testid="repository-row-detail">
+                <div class="rp-detail__block rp-detail__block--wide">
+                    <span class="rp-detail__label">Lines, last year</span>
+                    @if (HistoryFor(row.Id) is { Count: > 1 } points)
+                    {
+                        <div class="rp-detail__spark">
+                            <RadzenSparkline>
+                                <RadzenAreaSeries Data="@points" CategoryProperty="Date" ValueProperty="TotalLines"
+                                                  Stroke="var(--rz-primary)"
+                                                  Fill="color-mix(in srgb, var(--rz-primary) 16%, transparent)" />
+                            </RadzenSparkline>
+                        </div>
+                    }
+                    else
+                    {
+                        <span class="rp-muted">No history in the last year.</span>
+                    }
+                </div>
+                <div class="rp-detail__block">
+                    <span class="rp-detail__label">Written in</span>
+                    @if (_extensions.TryGetValue(row.Id, out var extensions))
+                    {
+                        @if (extensions.Count == 0)
+                        {
+                            <span class="rp-muted">Nothing counted yet.</span>
+                        }
+                        else
+                        {
+                            <div class="rp-detail__exts">
+                                @foreach (var extension in extensions.OrderByDescending(e => e.LineCount).Take(4))
+                                {
+                                    <div class="rp-detail__ext">
+                                        <code>@extension.FileExtension</code>
+                                        <RadzenProgressBar Value="@extension.Percentage" ShowValue="false" class="rp-detail__ext-bar"
+                                                           aria-label="@($"{extension.FileExtension}: {extension.Percentage:0}%")" />
+                                        <span>@extension.Percentage.ToString("0")%</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <RadzenSkeleton Width="100%" Height="3.5rem" />
+                    }
+                </div>
+                <div class="rp-detail__block rp-detail__actions">
+                    <RadzenButton Text="Open details" Icon="arrow_forward" Size="ButtonSize.Small"
+                                  Click="@(() => Navigation.NavigateTo(AppRoutes.ForRepository(row.Id)))" />
+                </div>
+            </div>
+        </Template>
         <Columns>
             <RadzenDataGridColumn TItem="RepositoryGridRow" Property="Name" Title="Repository" MinWidth="160px" Width="180px" Sortable="true" Filterable="true" FilterProperty="OwnerName" FilterOperator="FilterOperator.Contains" Pickable="false">
                 <Template Context="row">
@@ -250,20 +324,15 @@ else
                 </Template>
             </RadzenDataGridColumn>
 
-            <RadzenDataGridColumn TItem="RepositoryGridRow" Title="Actions" Width="80px" TextAlign="TextAlign.Center" Filterable="false" Sortable="false" Pickable="false">
+            @* One overflow button instead of two inline icons. It opens the same menu a right-click on
+               any cell does (Radzen's ContextMenuService). *@
+            <RadzenDataGridColumn TItem="RepositoryGridRow" Title="Actions" Width="64px" TextAlign="TextAlign.Center" Filterable="false" Sortable="false" Pickable="false">
                 <Template Context="row">
                     <span @onclick:stopPropagation="true">
-                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.25rem" JustifyContent="JustifyContent.Center">
-                            <RadzenButton Icon="refresh" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Warning" Variant="Variant.Outlined"
-                                          Click="@(() => OnReanalyze.InvokeAsync(row.Repository))"
-                                          title="Re-analyze from scratch"
-                                          aria-label="@($"Re-analyze {row.Owner}/{row.Name}")"
-                                          Disabled="@IsBusy(row.Id)" />
-                            <RadzenButton Icon="delete" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Outlined"
-                                          Click="@(() => OnDelete.InvokeAsync(row.Repository))"
-                                          title="Delete repository"
-                                          aria-label="@($"Delete {row.Owner}/{row.Name}")" />
-                        </RadzenStack>
+                        <RadzenButton Icon="more_vert" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Variant="Variant.Text"
+                                      Click="@(args => OpenRowMenu(args, row))"
+                                      title="Actions" aria-haspopup="menu"
+                                      aria-label="@($"Actions for {row.Owner}/{row.Name}")" />
                     </span>
                 </Template>
             </RadzenDataGridColumn>
@@ -285,6 +354,9 @@ else
     [Parameter] public EventCallback<GitHubRepository> OnDelete { get; set; }
     [Parameter] public EventCallback<DataGridRowMouseEventArgs<RepositoryGridRow>> OnRowClick { get; set; }
     [Parameter] public Action<RowRenderEventArgs<RepositoryGridRow>>? OnRowRender { get; set; }
+
+    /// <summary>The page's per-repository history (the same one the growth chart draws), for the row expander.</summary>
+    [Parameter] public IReadOnlyList<RepositoryLineCountHistoryDto>? History { get; set; }
 
     /// <summary>Forwarded so the page can call <c>Reload()</c> after a delete.</summary>
     public RadzenDataGrid<RepositoryGridRow>? Grid { get; set; }
@@ -457,10 +529,79 @@ else
         return SaveSettingsAsync();
     }
 
-    private Task OnPickedColumnsChanged(DataGridPickedColumnsChangedEventArgs<RepositoryGridRow> args)
+    private RadzenButton? _columnsButton;
+    private RadzenPopup? _columnsPopup;
+
+    private async Task ToggleColumnsAsync()
     {
-        _hidden = PickableTitles.Except((args.Columns ?? []).Select(column => column.Title)).ToHashSet();
+        if (_columnsPopup is not null && _columnsButton is not null) await _columnsPopup.ToggleAsync(_columnsButton.Element);
+    }
+
+    private IEnumerable<string> ShownTitles => PickableTitles.Where(Shown);
+
+    private Task OnColumnsChanged(IEnumerable<string>? shown)
+    {
+        _hidden = PickableTitles.Except(shown ?? []).ToHashSet();
         return SaveSettingsAsync();
+    }
+
+    // ─── Row expander ────────────────────────────────────────────────────────────────────────
+
+    /// <summary>File types per repository, fetched the first time its row opens. Kept for the visit.</summary>
+    private readonly Dictionary<RepositoryId, List<FileExtensionPercentageDto>> _extensions = [];
+
+    [Inject] private RepoApiClient Api { get; set; } = null!;
+
+    private async Task OnRowExpand(RepositoryGridRow row)
+    {
+        if (_extensions.ContainsKey(row.Id)) return;
+        try
+        {
+            _extensions[row.Id] = await Api.GetFileExtensionPercentagesAsync(row.Id) ?? [];
+        }
+        catch (Exception)
+        {
+            // A summary, not the page: an empty list reads "Nothing counted yet", not a skeleton forever.
+            _extensions[row.Id] = [];
+        }
+    }
+
+    private List<DailyLineCountDto>? HistoryFor(RepositoryId id)
+    {
+        var points = History?.FirstOrDefault(h => h.RepositoryId == id)?.DailyLineCounts;
+        if (points is null) return null;
+        var since = DateTime.UtcNow.Date.AddDays(-365);
+        return [.. points.Where(p => p.Date >= since)];
+    }
+
+    // ─── Row actions (overflow button and right-click) ───────────────────────────────────────
+
+    private enum RowAction { Open, GitHub, Reanalyze, Delete }
+
+    private void OpenRowMenu(MouseEventArgs args, RepositoryGridRow? row)
+    {
+        if (row is null) return;
+        var busy = IsBusy(row.Id);
+        ContextMenu.Open(args,
+        [
+            new ContextMenuItem { Text = "Open details", Value = RowAction.Open, Icon = "arrow_forward" },
+            new ContextMenuItem { Text = "Open on GitHub", Value = RowAction.GitHub, Icon = "open_in_new" },
+            new ContextMenuItem { Text = busy ? "Re-analyze (running…)" : "Re-analyze from scratch", Value = RowAction.Reanalyze, Icon = "refresh", Disabled = busy },
+            new ContextMenuItem { Text = "Delete", Value = RowAction.Delete, Icon = "delete" },
+        ], async item =>
+        {
+            ContextMenu.Close();
+            switch (item.Value)
+            {
+                case RowAction.Open: Navigation.NavigateTo(AppRoutes.ForRepository(row.Id)); break;
+                case RowAction.GitHub:
+                    try { await JS.InvokeVoidAsync("open", $"https://github.com/{row.Owner}/{row.Name}", "_blank", "noopener"); }
+                    catch (Exception) { }
+                    break;
+                case RowAction.Reanalyze: await OnReanalyze.InvokeAsync(row.Repository); break;
+                case RowAction.Delete: await OnDelete.InvokeAsync(row.Repository); break;
+            }
+        });
     }
 
     /// <summary>

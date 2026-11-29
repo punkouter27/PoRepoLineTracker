@@ -106,7 +106,7 @@
                          Delta="@($"best {data.LongestStreakDays} d ever")">
                     @if (data.CurrentStreakDays > 0)
                     {
-                        @* Burns taller the longer the streak, full height at 30 days (effects.css). *@
+                        @* Burns taller the longer the streak, full height at 30 days (po-motion.css). *@
                         <span class="u-flame" style="--flame:@ChartFormat.StreakFlame(data.CurrentStreakDays)" aria-hidden="true"></span>
                     }
                     @streak.Value
@@ -167,17 +167,30 @@
             {
                 <ChartCard Title="Unusually large commits (all time)"
                            Description="Far more lines added than is normal for the repository">
-                    <ul class="ins-outliers">
-                        @foreach (var outlier in data.Outliers)
-                        {
-                            <li class="ins-outlier">
-                                <a href="@($"/repositories/{outlier.RepositoryId}")">@outlier.Owner/@outlier.Name</a>
-                                <code class="ins-lang__code">@outlier.CommitSha</code>
-                                <span class="ins-muted">@outlier.CommitDate.ToString("MMM d")</span>
-                                <span class="ins-outlier__size">+@outlier.LinesAdded.ToString("N0") lines (typical ~@outlier.TypicalLinesAdded.ToString("N0"))</span>
-                            </li>
-                        }
-                    </ul>
+                    @* A timeline, newest first: these are events, and when they happened (an import, a vendoring
+                       spree) is what explains them. The point grows with how far past typical the commit was. *@
+                    <RadzenTimeline class="ins-outliers" LinePosition="LinePosition.Start" AlignItems="AlignItems.Start">
+                        <Items>
+                            @foreach (var outlier in data.Outliers.OrderByDescending(o => o.CommitDate))
+                            {
+                                var ratio = outlier.TypicalLinesAdded > 0 ? (double)outlier.LinesAdded / outlier.TypicalLinesAdded : 10;
+                                <RadzenTimelineItem PointStyle="@(ratio >= 20 ? PointStyle.Danger : PointStyle.Warning)"
+                                                    PointSize="@(ratio >= 20 ? PointSize.Medium : PointSize.Small)"
+                                                    PointVariant="Variant.Flat">
+                                    <LabelContent>
+                                        <span class="ins-outlier__date">@outlier.CommitDate.ToString("MMM d, yyyy")</span>
+                                    </LabelContent>
+                                    <ChildContent>
+                                        <div class="ins-outlier">
+                                            <a href="@($"/repositories/{outlier.RepositoryId}")">@outlier.Owner/@outlier.Name</a>
+                                            <code class="ins-lang__code">@outlier.CommitSha</code>
+                                            <span class="ins-outlier__size">+@outlier.LinesAdded.ToString("N0") lines (typical ~@outlier.TypicalLinesAdded.ToString("N0"))</span>
+                                        </div>
+                                    </ChildContent>
+                                </RadzenTimelineItem>
+                            }
+                        </Items>
+                    </RadzenTimeline>
                     <p class="ins-outliers__hint">
                         These are usually vendored or generated files. Folders that look like a whole vendored
                         project are already skipped; for anything else, drop its file type from the counted

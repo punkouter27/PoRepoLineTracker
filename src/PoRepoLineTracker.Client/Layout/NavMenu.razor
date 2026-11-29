@@ -30,7 +30,7 @@
         @foreach (var item in group.Items)
         {
             <li>
-                <NavLink href="@item.Href" Match="@item.Match" class="rz-panelmenu-header app-nav__link">
+                <NavLink href="@item.Href" Match="@item.Match" class="rz-panelmenu-header app-nav__link" title="@item.Label">
                     <RadzenIcon Icon="@item.Icon" class="rz-menuitem-icon" />
                     <span class="rz-navigation-item-text">@item.Label</span>
                 </NavLink>

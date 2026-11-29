@@ -241,3 +241,35 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
 /* Off: switched off on purpose (not configured in this environment). Neutral, never counted as a problem. */
 .po-badge--off { color: var(--po-text); background: var(--po-surface-2); box-shadow: inset 0 0 0 1px var(--po-border); }
 .po-badge--bad { color: var(--po-text); background: var(--po-danger-soft); box-shadow: inset 0 0 0 1px var(--po-danger); }
+
+/* The signed-in email is the trigger of a RadzenProfileMenu (Features/Auth/LoginDisplay). Strip Radzen's menu chrome
+   so the header still reads as "email · gear"; the dropdown keeps Radzen's own surface. */
+.po-account-menu.rz-profile-menu,
+.po-account-menu .rz-navigation-item-wrapper,
+.po-account-menu .rz-navigation-item-link { background: transparent; box-shadow: none; padding: 0; }
+.po-account-menu .rz-navigation-item-link { display: inline-flex; align-items: center; gap: 2px; border-radius: 999px; padding: 4px 6px 4px 10px; transition: background-color 120ms ease; }
+.po-account-menu .rz-navigation-item-link:hover { background: color-mix(in srgb, var(--po-accent) 10%, transparent); }
+.po-account-menu .rz-navigation-menu { min-width: 14rem; }
+
+/* Quick switcher trigger (Ctrl/Cmd+K). Round like the gear on a phone; a pill with the shortcut on wider screens. */
+.po-header__search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--po-space-1);
+  height: 40px;
+  min-width: 40px;
+  padding: 0 10px;
+  justify-content: center;
+  border-radius: var(--po-radius-pill);
+  border: 1px solid var(--po-border);
+  background: var(--po-surface-2);
+  color: var(--po-text-muted);
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+.po-header__search:hover { border-color: var(--po-accent); color: var(--po-accent); }
+.po-header__search-hint { display: inline-flex; gap: 2px; }
+@media (max-width: 640px) {
+  .po-header__search { padding: 0; width: 40px; }
+  .po-header__search-hint { display: none; }
+}
