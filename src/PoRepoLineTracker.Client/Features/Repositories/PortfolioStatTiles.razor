@@ -15,7 +15,10 @@
    accent stripe, its own type scale) for the same "label + big number" job, so the two
    dashboards disagreed about what a tile looks like. *@
 <div class="app-dashboard app-dashboard--tiles">
-    <KpiTile Label="Repositories">
+    @* Repositories and Analyzed were two tiles that read the same number nearly always (1 / 1,
+       12 / 12). One tile now carries both — the count, and how many of them are analyzed under
+       it — and the freed slot shows the last 30 days, the figure that actually moves. *@
+    <KpiTile Label="Repositories" Delta="@AnalyzedText" DeltaClass="@(AnalyzedCount < RepositoryCount ? "kpi__delta--warn" : null)">
         @if (Loading)
         {
             <RadzenSkeleton Width="3ch" Height="1em" />
@@ -57,14 +60,15 @@
             </div>
         }
     </KpiTile>
-    <KpiTile Label="Analyzed">
-        @if (Loading)
+    <KpiTile Label="Last 30 days" Unit="commits" Delta="@NetText"
+             DeltaClass="@(Net30Days > 0 ? "kpi__delta--pos" : Net30Days < 0 ? "kpi__delta--neg" : null)">
+        @if (Loading || Commits30Days is null)
         {
             <RadzenSkeleton Width="3ch" Height="1em" />
         }
         else
         {
-            <AnimatedNumber Value="@AnalyzedCount" />
+            <AnimatedNumber Value="@Commits30Days.Value" />
         }
     </KpiTile>
 </div>
@@ -88,6 +92,18 @@
     [Parameter] public bool TotalsLoaded { get; set; }
 
     [Parameter] public int AnalyzedCount { get; set; }
+
+    /// <summary>Commits across the portfolio in the last 30 days. Null until the insights request lands.</summary>
+    [Parameter] public int? Commits30Days { get; set; }
+
+    /// <summary>Net lines (added − removed) across the portfolio in the last 30 days. Null until it lands.</summary>
+    [Parameter] public int? Net30Days { get; set; }
+
+    private string? AnalyzedText => Loading ? null
+        : AnalyzedCount >= RepositoryCount ? "all analyzed"
+        : $"{AnalyzedCount:N0} analyzed";
+
+    private string? NetText => Net30Days is { } net ? $"{ChartFormat.Delta(net)} lines net" : null;
 
     /// <summary>
     /// Portfolio-wide daily totals for the sparkline. Comes from history the page already fetched

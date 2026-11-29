@@ -67,3 +67,7 @@
 ::deep .kpi__delta--neg {
     color: var(--status-neg, #c62828) !important;
 }
+/* Not bad, not done: e.g. some repositories still waiting for their first analysis. */
+::deep .kpi__delta--warn {
+    color: var(--status-warn, #b26a00) !important;
+}

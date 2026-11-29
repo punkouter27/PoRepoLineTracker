@@ -1,13 +1,26 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using PoRepoLineTracker.Client.Services
 @inject ApiAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 @* The header's session slot (Layout/PoHeader). Signed in: the account's email when GitHub shared one (the user:email
-   scope), else the GitHub login. Signed out: a Sign in link to the sign-in page (a link, not a control; PoHeader leaves
-   it out on the sign-in page itself, which already is one). Sign out lives in Settings. *@
+   scope), else the GitHub login — and that email is now the trigger of a RadzenProfileMenu holding Settings, the data
+   download and Sign out, which used to be reachable only from the Settings page's account card (still there too).
+   Signed out: a Sign in link to the sign-in page (a link, not a control; PoHeader leaves it out on the sign-in page
+   itself, which already is one). *@
 <AuthorizeView>
     <Authorized>
-        <span class="po-header__email" title="@Identity">@Identity</span>
+        <RadzenProfileMenu Click="@OnItemClick" class="po-account-menu" ToggleAriaLabel="Account menu">
+            <Template>
+                <span class="po-header__email" title="@Identity">@Identity</span>
+            </Template>
+            <ChildContent>
+                <RadzenProfileMenuItem Text="Settings" Icon="tune" Value="settings" />
+                <RadzenProfileMenuItem Text="Download my data (JSON)" Icon="download" Value="export" />
+                <RadzenProfileMenuItem Text="Sign out" Icon="logout" Value="signout" />
+            </ChildContent>
+        </RadzenProfileMenu>
     </Authorized>
     <NotAuthorized>
         <a class="po-link-btn filled small" href="@AppRoutes.Login" data-testid="header-sign-in">Sign in</a>
@@ -16,4 +29,15 @@
 
 @code {
     private string Identity => AccountMenu.Identity(AuthStateProvider.CurrentUser);
+
+    private async Task OnItemClick(RadzenProfileMenuItem item)
+    {
+        switch (item.Value)
+        {
+            case "settings": Navigation.NavigateTo(AppRoutes.Settings); break;
+            // A full navigation: the endpoint answers with Content-Disposition: attachment, so the page stays put.
+            case "export": Navigation.NavigateTo("/api/repositories/export", forceLoad: true); break;
+            case "signout": await AccountMenu.SignOutAsync(JS, Navigation); break;
+        }
+    }
 }

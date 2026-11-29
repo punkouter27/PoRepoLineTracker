@@ -261,3 +261,47 @@
 @media (prefers-reduced-motion: reduce) {
     .rp-live-dot--on { animation: none; }
 }
+
+/* ─── Column chooser (toolbar icon + popup) ──────────────────────────────── */
+/* The table's control only: hidden where the card list replaces the table (same breakpoint). */
+.rp-table-only { display: flex; align-items: center; }
+@media (max-width: 767.98px) {
+    .rp-table-only { display: none; }
+}
+
+/* RadzenPopup renders at the body, outside this component's scope, hence the ::deep from a
+   scoped ancestor won't reach it — these selectors are global through app.css instead
+   (.rp-columns-popup). */
+
+/* ─── Row expander ─────────────────────────────────────────────────────────── */
+::deep .rp-detail {
+    display: grid;
+    grid-template-columns: minmax(14rem, 2fr) minmax(12rem, 1.4fr) auto;
+    gap: 1.25rem;
+    align-items: start;
+    padding: 0.75rem 1rem 0.9rem 2.5rem;
+    animation: rpDetailIn var(--dur-base, 200ms) var(--ease-out-quint, ease-out) both;
+}
+::deep .rp-detail__block { display: grid; gap: 0.4rem; min-width: 0; }
+::deep .rp-detail__label {
+    font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-muted);
+}
+::deep .rp-detail__spark { height: 56px; }
+::deep .rp-detail__spark .rz-chart { height: 56px; }
+::deep .rp-detail__exts { display: grid; gap: 0.3rem; }
+::deep .rp-detail__ext {
+    display: grid; grid-template-columns: 4.5rem 1fr 2.5rem; align-items: center; gap: 0.5rem;
+    font-size: 0.8rem; font-variant-numeric: tabular-nums;
+}
+::deep .rp-detail__ext code { font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; }
+::deep .rp-detail__ext-bar.rp-detail__ext-bar { height: 6px !important; }
+::deep .rp-detail__actions { align-self: center; }
+
+@keyframes rpDetailIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    ::deep .rp-detail { animation: none; }
+}

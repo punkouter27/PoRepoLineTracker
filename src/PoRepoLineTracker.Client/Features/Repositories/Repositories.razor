@@ -86,6 +86,8 @@
                             TotalLines="@(_history is null ? null : _repoLatestLineCounts.Values.Sum())"
                             TotalsLoaded="@_totalsLoaded"
                             AnalyzedCount="@AnalyzedCount"
+                            Commits30Days="@_commits30"
+                            Net30Days="@_net30"
                             Trend="@TotalLinesTrend" />
 
         @* The grid sits directly under the tiles: it is what the page is for. The growth chart
@@ -107,6 +109,7 @@
                 @* See Components/Repositories/RepositoriesGrid.razor *@
                 <RepositoriesGrid @ref="_grid"
                                   Items="@RepositoryRows"
+                                  History="@_history"
                                   TotalsLoaded="@_totalsLoaded"
                                   ProgressMap="@_analysisProgress"
                                   ReanalysisStartTimes="@_reanalysisStartTimes"
@@ -117,19 +120,6 @@
                                   OnRowClick="@OnRowClick"
                                   OnRowRender="@OnRowRender" />
 
-                @* Danger Zone — separated from primary actions *@
-                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween"
-                             class="rp-danger-zone">
-                    <RadzenText TextStyle="TextStyle.Caption" class="rp-danger-zone__label">Danger Zone</RadzenText>
-                    <RadzenButton Text="Remove All Repositories"
-                                  Icon="delete_forever"
-                                  ButtonStyle="ButtonStyle.Danger"
-                                  Variant="Variant.Outlined"
-                                  Size="ButtonSize.Small"
-                                  Click="@ConfirmRemoveAll"
-                                  IsBusy="@isRemovingAll"
-                                  BusyText="Removing..." />
-                </RadzenStack>
             }
         </RadzenCard>
 
@@ -167,7 +157,6 @@
 
     private RepositoryPageState pageState = new();
     private RepositoriesGrid? _grid;
-    private bool isRemovingAll = false;
     private Dictionary<RepositoryId, DateTime> _reanalysisStartTimes = new();
     private Dictionary<RepositoryId, int> _repoLatestLineCounts = new();
     private Dictionary<RepositoryId, AnalysisProgressDto> _analysisProgress = new();
@@ -284,6 +273,8 @@
                 var movements = new Dictionary<RepositoryId, RepositoryMovementDto>();
                 foreach (var mover in insights.Movers) movements[mover.RepositoryId] = mover;
                 _movements = movements;
+                _commits30 = insights.Commits30Days;
+                _net30 = insights.Movers.Sum(m => m.NetChange30Days);
 
                 await InvokeAsync(StateHasChanged);
             } while (_movementsStale);
@@ -299,6 +290,10 @@
     }
 
     private bool _movementsLoading;
+
+    /// <summary>The "Last 30 days" tile: portfolio commits and net lines. Null until the insights request lands.</summary>
+    private int? _commits30;
+    private int? _net30;
     private bool _movementsStale;
 
     /// <summary>
@@ -351,7 +346,7 @@
         // repository's own chord, picked by its top file types. Silent unless the header's sound
         // toggle is on; playCue (js/fx.js) checks. The terminal frame may not carry the types.
         var extensions = string.Join(',', progress.Extensions.Count > 0 ? progress.Extensions : previous!.Extensions);
-        await FxAsync("playCue", progress.ErrorMessage is null ? "done" : "failed", extensions);
+        await FxAsync("playCue", progress.ErrorMessage is null ? "done" : "failed", extensions, progress.RepositoryId.ToString());
 
         if (progress.ErrorMessage is null)
         {
@@ -616,24 +611,5 @@
         // The totals, sparkline and growth chart are all built from the per-repository history,
         // so without this they kept counting the repository that was just deleted until reload.
         await LoadLatestLineCounts();
-    }
-
-    private async Task ConfirmRemoveAll()
-    {
-        if (!await Commands.ConfirmRemoveAllAsync()) return;
-        await RemoveAllRepositories();
-    }
-
-    private async Task RemoveAllRepositories()
-    {
-        try
-        {
-            isRemovingAll = true;
-            if (await Commands.RemoveAllAsync()) pageState.Repositories.Clear();
-        }
-        finally
-        {
-            isRemovingAll = false;
-        }
     }
 }

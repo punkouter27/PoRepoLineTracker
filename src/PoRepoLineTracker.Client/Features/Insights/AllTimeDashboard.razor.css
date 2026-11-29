@@ -34,15 +34,13 @@
 }
 
 /* ─── Outliers ───────────────────────────────────────────────────────────────
-   A wrapping row per commit rather than a table: four short facts, and on a phone they stack
-   instead of scrolling sideways. */
-.ins-outliers {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+   A RadzenTimeline, newest first (the component owns its root, so only the content authored here is
+   styled: the date label and each entry's wrapping row of facts, which stacks on a phone). */
+.ins-outlier__date {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .ins-outlier {

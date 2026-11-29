@@ -56,9 +56,21 @@
         else if (_report is { HasData: true } report)
         {
             <div class="health__summary">
-                <div class="@($"health__grade health__grade--{report.Grade.ToLowerInvariant()}")">
-                    <span class="health__grade-letter">@report.Grade</span>
-                    <span class="health__grade-score">@report.Score / 100</span>
+                @* A dial reads as "how far along" at a glance; the letter and the number stay in its centre, so colour
+                   and arc are reinforcement, never the only signal. *@
+                <div class="@($"health__grade health__grade--{report.Grade.ToLowerInvariant()}")"
+                     role="img" aria-label="@($"Health grade {report.Grade}, {report.Score} out of 100")">
+                    <RadzenArcGauge class="health__gauge">
+                        <RadzenArcGaugeScale Min="0" Max="100" StartAngle="-125" EndAngle="125" StrokeWidth="0"
+                                             ShowTickLabels="false" TickPosition="GaugeTickPosition.None"
+                                             Fill="var(--border-light)" Radius="1" Height="0.16">
+                            <RadzenArcGaugeScaleValue Value="@report.Score" ShowValue="false" Fill="@GradeColour(report.Grade)" />
+                        </RadzenArcGaugeScale>
+                    </RadzenArcGauge>
+                    <div class="health__gauge-centre" aria-hidden="true">
+                        <span class="health__grade-letter">@report.Grade</span>
+                        <span class="health__grade-score">@report.Score / 100</span>
+                    </div>
                 </div>
 
                 <div class="health__totals">
@@ -263,6 +275,13 @@
     /// worth a look / deal with this", and a continuous ramp makes 71 and 69 look identical while
     /// implying a precision these figures do not have.
     /// </summary>
+    private static string GradeColour(string grade) => grade.ToUpperInvariant() switch
+    {
+        "A" or "B" => "var(--status-pos)",
+        "C" or "D" => "var(--status-warn)",
+        _ => "var(--status-neg)"
+    };
+
     private static string Band(int score) => score switch
     {
         >= 80 => "good",
