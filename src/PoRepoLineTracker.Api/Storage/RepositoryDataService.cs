@@ -303,18 +303,27 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         // last commit of each day (highest CommitDate) rather than summing all snapshots.
         var dailyData = filteredCommits
             .GroupBy(c => c.CommitDate.Date)
-            .Select(g => new DailyLineCountDto
+            .Select(g =>
             {
-                Date = g.Key,
-                TotalLines = g.OrderByDescending(c => c.CommitDate).First().TotalLines,
-                TotalLinesAdded = g.Sum(c => c.LinesAdded),
-                TotalLinesDeleted = g.Sum(c => c.LinesRemoved),
-                TotalLinesChanged = g.Sum(c => c.LinesAdded + c.LinesRemoved),
-                CommitCount = g.Count(),
-                LinesByFileType = g
+                var last = g.OrderByDescending(c => c.CommitDate).First();
+                // A snapshot predating the split has neither column; report it as null, never 0.
+                var split = last.CommentLines is not null && last.BlankLines is not null;
+                return new DailyLineCountDto
+                {
+                    Date = g.Key,
+                    TotalLines = last.TotalLines,
+                    CodeLines = split ? last.TotalLines : null,
+                    CommentLines = split ? last.CommentLines : null,
+                    BlankLines = split ? last.BlankLines : null,
+                    TotalLinesAdded = g.Sum(c => c.LinesAdded),
+                    TotalLinesDeleted = g.Sum(c => c.LinesRemoved),
+                    TotalLinesChanged = g.Sum(c => c.LinesAdded + c.LinesRemoved),
+                    CommitCount = g.Count(),
+                    LinesByFileType = g
                     .SelectMany(c => c.LinesByFileType)
                     .GroupBy(kvp => kvp.Key)
                     .ToDictionary(fileGroup => fileGroup.Key, fileGroup => fileGroup.Sum(kvp => kvp.Value))
+                };
             })
             .OrderBy(d => d.Date)
             .ToList();

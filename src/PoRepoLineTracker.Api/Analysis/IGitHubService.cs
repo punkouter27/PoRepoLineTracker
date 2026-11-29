@@ -38,7 +38,8 @@ public interface IGitHubService
         DateTime? sinceDate = null,
         IEnumerable<string>? fileExtensions = null,
         Action<int, int>? onProgress = null);
-    Task<Dictionary<string, int>> CountLinesInCommitAsync(string repositoryPath, string commitSha, IEnumerable<string> fileExtensionsToCount);
+    /// <summary>Lines per extension at one commit, split into code, comment and blank.</summary>
+    Task<Dictionary<string, LineBreakdown>> CountLinesInCommitAsync(string repositoryPath, string commitSha, IEnumerable<string> fileExtensionsToCount);
 
     /// <summary>
     /// The text of every counted source file at one commit, subject to the same ignore rules the

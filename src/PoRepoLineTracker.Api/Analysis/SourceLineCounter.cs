@@ -4,9 +4,10 @@ using System.Threading.Tasks;
 namespace PoRepoLineTracker.Api.Analysis
 {
     /// <summary>
-    /// Counts genuine source lines: blank lines and comment-only lines are excluded, and a file
-    /// carrying a machine-generated marker (<c>&lt;auto-generated</c>, "do not edit", etc.) in one
-    /// of its first few lines is skipped entirely rather than counted.
+    /// Classifies every physical line of a file as code, comment or blank (<see cref="LineBreakdown"/>).
+    /// "Lines" everywhere else in the app means the CODE count: blank lines and comment-only lines
+    /// are excluded, and a file carrying a machine-generated marker (<c>&lt;auto-generated</c>, "do
+    /// not edit", etc.) in one of its first few lines is skipped entirely (all three counts zero).
     ///
     /// <para>
     /// Applied to every tracked extension uniformly — including the "*" fallback, via a comment-
@@ -17,10 +18,19 @@ namespace PoRepoLineTracker.Api.Analysis
     /// </para>
     ///
     /// <para>
-    /// Comment stripping is line-oriented pattern matching, not a real parser, so a string literal
-    /// containing "//" or "#" can be misread as a comment. That is an accepted limitation shared by
-    /// every non-parser line counter — the goal is a reasonable approximation of authored code, not
-    /// a byte-perfect one.
+    /// A line is blank when it is whitespace only (inside a block comment too), code when anything
+    /// but whitespace survives comment stripping (so <c>x = 1; // note</c> is code), and a comment
+    /// line otherwise.
+    /// </para>
+    ///
+    /// <para>
+    /// Comment stripping is a line-oriented scanner, not a real parser. It knows single-line string
+    /// literals (<c>"…"</c>, <c>'…'</c>, <c>`…`</c>, backslash escapes) so a <c>"/*"</c> or <c>"//"</c>
+    /// inside a string neither starts a comment nor swallows the lines after it — except in markup,
+    /// where an apostrophe is prose (<see cref="CommentSyntax.QuotedStrings"/>).
+    /// ponytail: strings spanning lines (verbatim, raw, template, triple-quoted) are not tracked
+    /// across lines, so a comment marker inside one is still misread; a per-language tokenizer is
+    /// the upgrade.
     /// </para>
     /// </summary>
     public class SourceLineCounter
@@ -29,6 +39,7 @@ namespace PoRepoLineTracker.Api.Analysis
 
         private readonly string? _lineCommentPrefix;
         private readonly (string Start, string End)? _blockComment;
+        private readonly bool _quotedStrings;
 
         /// <summary>
         /// How many of a file's leading lines are scanned for a generated-code marker before
@@ -51,11 +62,12 @@ namespace PoRepoLineTracker.Api.Analysis
             "@generated"
         ];
 
-        public SourceLineCounter(string fileExtension, string? lineCommentPrefix = null, (string Start, string End)? blockComment = null)
+        public SourceLineCounter(string fileExtension, string? lineCommentPrefix = null, (string Start, string End)? blockComment = null, bool quotedStrings = true)
         {
             FileExtension = fileExtension;
             _lineCommentPrefix = lineCommentPrefix;
             _blockComment = blockComment;
+            _quotedStrings = quotedStrings;
         }
 
         /// <summary>
@@ -78,17 +90,20 @@ namespace PoRepoLineTracker.Api.Analysis
             foreach (var extension in CommentSyntax.KnownExtensions)
             {
                 var syntax = CommentSyntax.For(extension);
-                counters.Add(new SourceLineCounter(extension, syntax.LinePrefix, syntax.Block));
+                counters.Add(new SourceLineCounter(extension, syntax.LinePrefix, syntax.Block, syntax.QuotedStrings));
             }
 
             return counters;
         }
 
-        public virtual async Task<int> CountLinesAsync(Stream stream)
+        /// <summary>The code-line count alone — what every "lines" figure in the app means.</summary>
+        public async Task<int> CountLinesAsync(Stream stream) => (await CountBreakdownAsync(stream)).Code;
+
+        public virtual async Task<LineBreakdown> CountBreakdownAsync(Stream stream)
         {
             using var reader = new StreamReader(stream);
             var inBlockComment = false;
-            var count = 0;
+            int code = 0, comment = 0, blank = 0;
             var markerLinesScanned = 0;
 
             string? line;
@@ -101,18 +116,16 @@ namespace PoRepoLineTracker.Api.Analysis
                     {
                         // Machine-generated — not code written for the app. Discard the whole file
                         // rather than whatever was counted so far.
-                        return 0;
+                        return default;
                     }
                 }
 
-                var codeOnly = StripComment(line, ref inBlockComment);
-                if (!string.IsNullOrWhiteSpace(codeOnly))
-                {
-                    count++;
-                }
+                if (string.IsNullOrWhiteSpace(line)) blank++;
+                else if (HasCode(line, ref inBlockComment)) code++;
+                else comment++;
             }
 
-            return count;
+            return new LineBreakdown(code, comment, blank);
         }
 
         private static bool ContainsGeneratedMarker(string line)
@@ -128,63 +141,66 @@ namespace PoRepoLineTracker.Api.Analysis
         }
 
         /// <summary>
-        /// Strips block- and line-comment text from a single physical line, tracking whether the
-        /// line ends inside an unclosed block comment via <paramref name="inBlockComment"/>.
+        /// Whether anything but whitespace and comment text is on one physical line, tracking
+        /// whether the line ends inside an unclosed block comment via <paramref name="inBlockComment"/>.
         /// </summary>
-        private string StripComment(string line, ref bool inBlockComment)
+        private bool HasCode(string line, ref bool inBlockComment)
         {
-            var working = line;
-
-            if (inBlockComment)
+            var hasCode = false;
+            var i = 0;
+            while (i < line.Length)
             {
-                if (_blockComment is not { } activeBlock)
+                if (inBlockComment)
                 {
-                    // No block-comment syntax configured for this extension — nothing to close.
-                    inBlockComment = false;
-                    return working;
-                }
-
-                var endIdx = working.IndexOf(activeBlock.End, System.StringComparison.Ordinal);
-                if (endIdx < 0)
-                {
-                    // Still inside the comment — the whole line is non-code.
-                    return string.Empty;
-                }
-
-                working = working[(endIdx + activeBlock.End.Length)..];
-                inBlockComment = false;
-            }
-
-            if (_blockComment is { } block)
-            {
-                while (true)
-                {
-                    var startIdx = working.IndexOf(block.Start, System.StringComparison.Ordinal);
-                    if (startIdx < 0) break;
-
-                    var searchFrom = startIdx + block.Start.Length;
-                    var endIdx = working.IndexOf(block.End, searchFrom, System.StringComparison.Ordinal);
-                    if (endIdx < 0)
+                    if (_blockComment is not { } open)
                     {
-                        working = working[..startIdx];
-                        inBlockComment = true;
-                        break;
+                        // No block-comment syntax configured for this extension — nothing to close.
+                        inBlockComment = false;
+                        continue;
                     }
 
-                    working = string.Concat(working.AsSpan(0, startIdx), working.AsSpan(endIdx + block.End.Length));
+                    var endIdx = line.IndexOf(open.End, i, System.StringComparison.Ordinal);
+                    if (endIdx < 0) return hasCode;
+                    i = endIdx + open.End.Length;
+                    inBlockComment = false;
+                    continue;
                 }
-            }
 
-            if (_lineCommentPrefix is { } prefix)
-            {
-                var idx = working.IndexOf(prefix, System.StringComparison.Ordinal);
-                if (idx >= 0)
+                var c = line[i];
+                if (_quotedStrings && c is '"' or '\'' or '`')
                 {
-                    working = working[..idx];
+                    // A string literal is code, and nothing inside it starts a comment. An
+                    // unterminated one runs to the end of the line.
+                    hasCode = true;
+                    i++;
+                    while (i < line.Length && line[i] != c)
+                        i += line[i] == '\\' ? 2 : 1;
+                    i++;
+                    continue;
                 }
+
+                if (_blockComment is { } block && line.AsSpan(i).StartsWith(block.Start, System.StringComparison.Ordinal))
+                {
+                    inBlockComment = true;
+                    i += block.Start.Length;
+                    continue;
+                }
+
+                if (_lineCommentPrefix is { } prefix && line.AsSpan(i).StartsWith(prefix, System.StringComparison.Ordinal))
+                    return hasCode;
+
+                if (!char.IsWhiteSpace(c)) hasCode = true;
+                i++;
             }
 
-            return working;
+            return hasCode;
         }
+    }
+
+    /// <summary>Lines of a file (or a whole tree) split three ways. <see cref="Code"/> is what "lines" means.</summary>
+    public readonly record struct LineBreakdown(int Code, int Comment, int Blank)
+    {
+        public static LineBreakdown operator +(LineBreakdown a, LineBreakdown b) =>
+            new(a.Code + b.Code, a.Comment + b.Comment, a.Blank + b.Blank);
     }
 }

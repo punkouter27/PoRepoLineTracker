@@ -18,7 +18,12 @@ namespace PoRepoLineTracker.Api.Analysis;
 /// </summary>
 /// <param name="LinePrefix">Marker that comments out the rest of the line, or null if the language has none.</param>
 /// <param name="Block">Opening and closing delimiters of a multi-line comment, or null if the language has none.</param>
-public sealed record CommentSyntax(string? LinePrefix, (string Start, string End)? Block)
+/// <param name="QuotedStrings">
+/// Whether <c>"…"</c>, <c>'…'</c> and <c>`…`</c> are string literals whose contents cannot start a comment
+/// (so <c>"/*"</c> in code does not swallow the following lines). False for markup, where an apostrophe in
+/// prose is not a string delimiter.
+/// </param>
+public sealed record CommentSyntax(string? LinePrefix, (string Start, string End)? Block, bool QuotedStrings = true)
 {
     /// <summary>No comment syntax at all — every non-blank line is content. The fallback for unknown extensions.</summary>
     public static readonly CommentSyntax None = new(null, null);
@@ -44,9 +49,13 @@ public sealed record CommentSyntax(string? LinePrefix, (string Start, string End
 
         // Markup: <!-- --> only. Razor's own comments are @* *@; "//" is not one, so a line
         // carrying an href or an xmlns used to be cut short.
-        ([".razor", ".cshtml", ".html", ".xaml", ".csproj"], new CommentSyntax(null, ("<!--", "-->"))),
+        ([".razor", ".cshtml", ".html", ".xaml", ".csproj"], new CommentSyntax(null, ("<!--", "-->"), QuotedStrings: false)),
 
-        ([".py"], new CommentSyntax("#", null))
+        ([".py"], new CommentSyntax("#", null)),
+
+        // SQL: "--" line comments, /* */ blocks, '…' strings ('' is an escaped quote, which the
+        // scanner handles as two adjacent strings).
+        ([".sql"], new CommentSyntax("--", ("/*", "*/")))
     ];
 
     private static readonly Dictionary<string, CommentSyntax> ByExtension = BuildLookup();

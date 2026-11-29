@@ -396,7 +396,7 @@ public class AnalyzeRepositoryCommitsCommandHandler
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var lineCounts = await _gitHubService.CountLinesInCommitAsync(repositoryPath, commitStat.Sha, fileExtensionsToCount);
                 sw.Stop();
-                var totalLines = lineCounts.Values.Sum();
+                var totalLines = lineCounts.Values.Sum(b => b.Code);
                 AnalysisMetrics.RecordLinesCounted(request.RepositoryId, totalLines);
                 AnalysisMetrics.RecordCommitCountDuration(request.RepositoryId, sw.Elapsed.TotalMilliseconds);
 
@@ -408,14 +408,18 @@ public class AnalyzeRepositoryCommitsCommandHandler
                     TotalLines = totalLines,
                     LinesAdded = commitStat.LinesAdded,
                     LinesRemoved = commitStat.LinesRemoved,
-                    LinesByFileType = lineCounts.ToDictionary(kvp => kvp.Key, kvp => kvp.Value),
+                    LinesByFileType = lineCounts.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Code),
+                    CommentLines = lineCounts.Values.Sum(b => b.Comment),
+                    BlankLines = lineCounts.Values.Sum(b => b.Blank),
+                    CommentLinesByFileType = lineCounts.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Comment),
+                    BlankLinesByFileType = lineCounts.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Blank),
                     AuthorName = commitStat.AuthorName,
                     AuthorEmail = commitStat.AuthorEmail
                 };
 
                 linesCountedSoFar += totalLines;
                 foreach (var (extension, lines) in lineCounts)
-                    extensionTotals[extension] = extensionTotals.GetValueOrDefault(extension) + lines;
+                    extensionTotals[extension] = extensionTotals.GetValueOrDefault(extension) + lines.Code;
 
                 await _repositoryDataService.AddCommitLineCountAsync(commitLineCount);
                 _logger.ProcessedCommit(commitStat.Sha, totalLines, commitStat.LinesAdded, commitStat.LinesRemoved);

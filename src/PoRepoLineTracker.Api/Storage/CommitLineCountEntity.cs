@@ -20,6 +20,14 @@ public class CommitLineCountEntity : ITableEntity
     public int LinesRemoved { get; set; }
     public string LinesByFileTypeJson { get; set; } = string.Empty; // Stored as JSON string
 
+    // The code/comment/blank split (TotalLines above is the code count). Nullable because rows
+    // written before the split lack these columns; Table Storage is schemaless, so they read back
+    // as null and the API reports "no split" until a full re-analysis rewrites the row.
+    public int? CommentLines { get; set; }
+    public int? BlankLines { get; set; }
+    public string? CommentLinesByFileTypeJson { get; set; }
+    public string? BlankLinesByFileTypeJson { get; set; }
+
     // Author information
     public string AuthorName { get; set; } = string.Empty;
     public string AuthorEmail { get; set; } = string.Empty;
@@ -39,9 +47,11 @@ public class CommitLineCountEntity : ITableEntity
             TotalLines = TotalLines,
             LinesAdded = LinesAdded,
             LinesRemoved = LinesRemoved,
-            LinesByFileType = string.IsNullOrEmpty(LinesByFileTypeJson)
-                ? new Dictionary<string, int>()
-                : JsonSerializer.Deserialize(LinesByFileTypeJson, AppJsonSerializerContext.Default.DictionaryStringInt32) ?? new Dictionary<string, int>(),
+            LinesByFileType = ReadMap(LinesByFileTypeJson) ?? new Dictionary<string, int>(),
+            CommentLines = CommentLines,
+            BlankLines = BlankLines,
+            CommentLinesByFileType = ReadMap(CommentLinesByFileTypeJson),
+            BlankLinesByFileType = ReadMap(BlankLinesByFileTypeJson),
             AuthorName = AuthorName,
             AuthorEmail = AuthorEmail
         };
@@ -62,9 +72,21 @@ public class CommitLineCountEntity : ITableEntity
             TotalLines = model.TotalLines,
             LinesAdded = model.LinesAdded,
             LinesRemoved = model.LinesRemoved,
-            LinesByFileTypeJson = JsonSerializer.Serialize(model.LinesByFileType, AppJsonSerializerContext.Default.DictionaryStringInt32),
+            LinesByFileTypeJson = WriteMap(model.LinesByFileType)!,
+            CommentLines = model.CommentLines,
+            BlankLines = model.BlankLines,
+            CommentLinesByFileTypeJson = WriteMap(model.CommentLinesByFileType),
+            BlankLinesByFileTypeJson = WriteMap(model.BlankLinesByFileType),
             AuthorName = model.AuthorName,
             AuthorEmail = model.AuthorEmail
         };
     }
+
+    private static Dictionary<string, int>? ReadMap(string? json) =>
+        string.IsNullOrEmpty(json)
+            ? null
+            : JsonSerializer.Deserialize(json, AppJsonSerializerContext.Default.DictionaryStringInt32);
+
+    private static string? WriteMap(Dictionary<string, int>? map) =>
+        map is null ? null : JsonSerializer.Serialize(map, AppJsonSerializerContext.Default.DictionaryStringInt32);
 }

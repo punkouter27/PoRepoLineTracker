@@ -11,6 +11,14 @@ public class CommitLineCount
     public int LinesRemoved { get; set; }
     public Dictionary<string, int> LinesByFileType { get; set; } = new(); // e.g., ".cs": 1000, ".js": 500
 
+    // The code/comment/blank split. TotalLines and LinesByFileType stay the CODE lines (comment-only
+    // and blank lines were always excluded); these carry the other two. Null on snapshots written
+    // before the split existed — a full re-analysis rewrites them.
+    public int? CommentLines { get; set; }
+    public int? BlankLines { get; set; }
+    public Dictionary<string, int>? CommentLinesByFileType { get; set; }
+    public Dictionary<string, int>? BlankLinesByFileType { get; set; }
+
     /// <summary>
     /// Author name from the commit.
     /// </summary>
