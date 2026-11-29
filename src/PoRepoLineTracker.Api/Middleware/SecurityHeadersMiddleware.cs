@@ -62,7 +62,13 @@ public class SecurityHeadersMiddleware
                                                  // 'self' as covering a same-origin ws/wss upgrade, but that was clarified
                                                  // late and engines disagreed for years — an omitted scheme here fails as a
                                                  // silently blocked connection, so it is named rather than assumed.
-                        "connect-src 'self' wss:; " +
+                                                 // Hugging Face: the "Similar repositories" worker downloads the embedding
+                                                 // model (~23 MB) straight from the Hub, not through this F1 plan's egress
+                                                 // budget. huggingface.co answers with redirects to its CDN/Xet hosts
+                                                 // (us.aws.cdn.hf.co, cas-bridge.xethub.hf.co, cdn-lfs*.hf.co /
+                                                 // .huggingface.co), and connect-src is checked on every hop. fetch only:
+                                                 // no script from these hosts can run.
+                        "connect-src 'self' wss: https://huggingface.co https://*.huggingface.co https://*.hf.co; " +
                         // Both named rather than left to fall back, for the same reason wss: is.
                         // worker-src falls back through child-src to script-src, and manifest-src
                         // falls back to default-src — so the app is installable today by accident

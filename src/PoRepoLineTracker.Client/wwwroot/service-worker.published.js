@@ -17,7 +17,9 @@ const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 // first paint depends on.
 const offlineAssetsInclude = [/\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/];
 // Tone.js (lib/tone) loads only when someone turns the Year in Review sound on; not every install pays for it.
-const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/tone\//];
+// lib/transformers is ~27 MB (the ONNX runtime's wasm) used only by the Similar repositories card;
+// precaching it would make every install download it. It loads on demand and the HTTP cache keeps it.
+const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/tone\//, /^lib\/transformers\//];
 
 // Paths that must NEVER be answered from the cached shell.
 //

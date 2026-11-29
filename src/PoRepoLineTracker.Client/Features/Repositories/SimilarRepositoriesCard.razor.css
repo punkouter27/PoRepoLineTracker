@@ -1,0 +1,41 @@
+/* Rooted at the plain <div class="similar-card"> so ::deep reaches what ChartCard and Radzen render. */
+.similar-card {
+    display: block;
+}
+
+::deep .similar-card__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* Name | bar | score. The name column shrinks with an ellipsis so a long owner/name never pushes
+   the page into horizontal scroll on a phone. */
+::deep .similar-card__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(4rem, 10rem) 2.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+}
+
+::deep .similar-card__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+::deep .similar-card__bar {
+    height: 0.5rem;
+}
+
+::deep .similar-card__score.similar-card__score {
+    margin: 0;
+    text-align: right;
+    color: var(--po-text);
+    font-variant-numeric: tabular-nums;
+}

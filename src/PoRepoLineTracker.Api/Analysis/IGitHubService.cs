@@ -69,4 +69,11 @@ public interface IGitHubService
     /// given token. Never throws on a GitHub error status: the reply comes back as-is.
     /// </summary>
     Task<GitHubGraphQLResponse> PostGraphQLAsync(string accessToken, string requestJson, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A repository's GitHub description and the first <paramref name="maxReadmeChars"/> characters
+    /// of its README. Either is empty when GitHub has none (404). Other failures throw.
+    /// </summary>
+    Task<(string Description, string Readme)> GetRepositoryAboutAsync(
+        string owner, string name, string? accessToken, int maxReadmeChars, CancellationToken cancellationToken = default);
 }

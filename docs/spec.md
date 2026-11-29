@@ -72,6 +72,7 @@ src/
     Models/                       AppRoutes (every route), AppNav (sidebar), RepositoryGridRow, ChartFormat
     Services/                     auth state, API clients, antiforgery handler, analysis feed
     wwwroot/js/                   backdrop.js, fx.js, city.js (decoration, §10 "Effects")
+    wwwroot/js/similar*.js        Similar repositories embeddings (§10); wwwroot/lib/transformers = vendored transformers.js + ONNX runtime
   PoRepoLineTracker.Shared/       domain types, DTOs, validators, ConfigKeys, AppJsonSerializerContext
 tests/                            Unit, Integration, E2EAPI, E2EUI
 infra/                            main.bicep + main.bicepparam, modules/
@@ -108,7 +109,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 ### Always
 
 - **Middleware order:** static files → `ApiNotFoundMiddleware` (404 for unmatched `/api` GETs; a middleware, never a catch-all route) → authentication → authorization → rate limiting → `ProductionAuthEnforcementMiddleware` (redirects anonymous page requests to `/login` in Production) → `AntiforgeryMiddleware` (after authorization, so an anonymous write gets 401, not 400).
-- **Security headers** (`SecurityHeadersMiddleware`) and CSP outside Development: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'`, same-origin styles and fonts, `connect-src 'self' wss:`.
+- **Security headers** (`SecurityHeadersMiddleware`) and CSP outside Development: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'`, same-origin styles and fonts, `connect-src 'self' wss: https://huggingface.co https://*.huggingface.co https://*.hf.co` (the Similar repositories model download and its CDN redirects).
 - **Cookies:** HTTPS-only outside Development; the `__Host-` antiforgery cookie is keyed on `Security:RequireSecureCookies`, not the environment name.
 - **Validation at trust boundaries:** owner/name restricted to GitHub's character set (`Shared/RepositoryValidators`); every submitting form (Add extension, extension row edit, Save preferences, Delete-account confirmation, bulk add) validates with a FluentValidation validator in `Shared/RepositoryValidators.cs`, shown inline through `Client/Layout/FluentValidationValidator`, with the submit disabled while it runs; `PUT /api/settings/user-preferences` and `POST /api/repositories/bulk` return `ValidationProblem` from the same validators (2026-11-17); the clone URL is always built server-side (`GitHubRepository.CloneUrlFor`), never accepted from a caller, because the user's token is embedded in it. `returnUrl` on `/auth/login` must be local. Ownership and authorization are checked before storage.
 - **Anonymous surface** is exactly: antiforgery token, `/auth/*`, `/health`, `/health/live`, `/badge/*`, `/share/*`, the webhook receiver and the SPA fallback. `AuthorizationFallbackTests` pins the list.
@@ -211,6 +212,10 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - Year in Review sound: the hero's own toggle (`localStorage["porepolinetracker:yearSound"]`, off by default) plays the year's days as notes while the city rebuilds (`js/yearsound.js`, `city.js` `replay`). Tone.js 15.1.22 is vendored in `wwwroot/lib/tone/` (MIT) and fetched only when sound starts; the service worker does not precache it. Its clock is `timeout`, since CSP `worker-src 'self'` refuses Tone's blob worker.
 - Growth chart timelapse: play/pause, a date scrubber and 1x/2x/4x replay the loaded history (no extra request); at the right-hand end the chart is the normal one. Under reduced motion it steps an eighth of the range per second and never starts on its own.
 - A finished analysis bursts from its grid row (`fx.supernova`, on the single completion path).
+
+**Similar repositories** (repository detail, `SimilarRepositoriesCard`)
+- `GET /api/repositories/similarity-text` returns, for the caller's own repositories only, name + GitHub description + first 2 KB of README + the newest snapshot's top 5 extensions. Description/README are fetched with the caller's token and cached 6 h under the user's id (never shared between users); a GitHub failure degrades to name + extensions and is not cached.
+- Nothing loads until the card is scrolled into view. A module worker (`js/similar-worker.js`) runs Xenova/all-MiniLM-L6-v2 (q8, pinned revision) with transformers.js 4.3.2 from `wwwroot/lib/transformers` (no CDN): WebGPU when an adapter exists, else WASM (a failed WebGPU start is retried once on WASM in a fresh worker). Weights come from huggingface.co (not this F1 plan's egress) and stay in Cache Storage. Vectors are cached in IndexedDB under `[repo id, SHA-256(model + text)]`; with storage unavailable everything is recomputed. Any failure is one line in the card. The service worker does not precache `lib/transformers/`.
 
 **Configuration**
 - Registration-time config cannot come from `ConfigureAppConfiguration` (those delegates run after `Program.cs`'s top-level statements); tests use `builder.UseSetting(...)`.

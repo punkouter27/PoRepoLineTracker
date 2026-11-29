@@ -181,6 +181,9 @@
                 </RadzenTabsItem>
             </Tabs>
         </RadzenTabs>
+
+        @* ─── Similar repositories (in-browser embeddings; loads only once scrolled into view) ─── *@
+        <SimilarRepositoriesCard RepositoryId="@RepositoryId" />
     }
 </div>
 
@@ -257,6 +260,23 @@
         // means the watcher polls.
         _ = Feed.EnsureConnectedAsync();
 
+        await LoadRepositoryAsync();
+    }
+
+    /// <summary>The repository the page last loaded. A link from one detail page to another
+    /// (Similar repositories) reuses this component with a new <see cref="Id"/>.</summary>
+    private Guid _loadedId;
+
+    private async Task LoadRepositoryAsync()
+    {
+        _loadedId = Id;
+        _isPageLoading = true;
+        _isReanalyzing = false;
+        _repo = null;
+        _lineHistory = null;
+        _extensions = null;
+        _repoLatestLines = 0;
+        _errorMessage = string.Empty;
         try
         {
             var repos = await Api.GetRepositoriesAsync();
@@ -301,7 +321,8 @@
     /// OnInitializedAsync fetches for whatever the URL already says.
     /// </summary>
     protected override Task OnParametersSetAsync() =>
-        _repo is not null && _loadedDays != -1 && _loadedDays != ChartDays
+        _loadedId != Guid.Empty && _loadedId != Id ? LoadRepositoryAsync()
+        : _repo is not null && _loadedDays != -1 && _loadedDays != ChartDays
             ? LoadLineHistory(ChartDays)
             : Task.CompletedTask;
 
