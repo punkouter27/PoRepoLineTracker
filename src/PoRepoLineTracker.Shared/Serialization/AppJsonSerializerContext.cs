@@ -95,6 +95,7 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(YearInReviewDto))]
 [JsonSerializable(typeof(HotspotsDto))]
 [JsonSerializable(typeof(HotspotFileDto))]
+[JsonSerializable(typeof(DigestSettingsDto))]
 
 // ─── Primitive collections persisted as JSON columns in Azure Table Storage ─────────────────
 [JsonSerializable(typeof(List<string>))]

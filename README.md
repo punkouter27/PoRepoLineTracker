@@ -28,6 +28,7 @@ PoRepoLineTracker is a self-hosted GitHub repository analytics app built with Bl
 - Hotspots: `GET /api/repositories/{id}/hotspots/{days}` ranks files by commits × code lines, read from the clone (`git log --numstat`).
 - Insights: page `/insights` opens on the year (`GET /api/insights/year/{year}?offset=<minutes>`) and offers "All time" (`/insights/all`, `GET /api/insights/portfolio`) and "Code health" (`/insights/health`, `GET /api/code-health`).
 - Push webhooks: after an analysis, the app registers a GitHub push hook on the repository (owner's token, `repo` scope, a per-repository HMAC secret) pointing at anonymous `POST /api/webhooks/github/{id}`. A push to the default branch queues an incremental analysis. On only when `WEBSITE_HOSTNAME` is set (App Service sets it; local runs have no hooks). Re-running the import connects repositories tracked earlier; deleting a repository removes its hook.
+- Weekly digest (opt-in, Settings): an hourly background sweep posts each user's week (lines added, top-growing repositories, analysis failures, code-health changes) to their Slack, Discord or generic webhook on the UTC day they pick; "Send test now" sends one immediately. https only, SSRF-guarded (public addresses only), and the URL is encrypted at rest and shown masked.
 - One-click import skips forks and archived repositories and sends large accounts in chunks of 200.
 - Public badges (opt-in per repository via `PUT /api/repositories/{id}/visibility`; there is no UI for it since the Share tab was removed): anonymous `GET /badge/{id}/lines.svg`, `/badge/{id}/health.svg` and the share page `/share/{id}`. Rate-limited per address; nothing is public until the owner switches it on.
 - Analysis pipeline: the app clones or pulls repositories locally (no working-tree checkout), filters files by user-selected extensions and the vendored-code ignore rules, computes commit-level totals, and writes derived records back to Azure Table Storage.
@@ -66,7 +67,7 @@ In a browser, Development also has a sign-in bypass: `/auth/login` signs you in 
 ## CI and deployment
 
 [.github/workflows/deploy.yml](.github/workflows/deploy.yml) is the only workflow. Every push to `master`:
-format check → Release build (warnings are errors) → Unit tier (152 tests) → Integration tier (40 tests,
+format check → Release build (warnings are errors) → Unit tier (196 tests) → Integration tier (41 tests,
 Testcontainers Azurite on the runner's Docker) → publish → deploy to the Linux App Service
 `app-porepolinetracker2` → wait until `/health/live` answers with the pushed commit in `X-Commit`. A red step stops
 the deploy and the live site keeps its last good build. Nothing runs on pull requests.

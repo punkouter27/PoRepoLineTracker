@@ -1,0 +1,204 @@
+@using System.Net
+@using System.Text.Json
+@inject HttpClient Http
+@inject NotificationService Notifications
+@inject ILogger<DigestCard> Logger
+
+@* Settings → Weekly digest. Its own component and its own Save, like AccountDataCard: it is not
+   part of the page's extension list, and the page's "Save Changes" replaces the preferences row,
+   which does not hold any of this.
+
+   The webhook URL is a secret (anyone holding it can post to the channel), so after a save the box
+   empties and only the masked form the server returns is shown. Leaving the box empty keeps the
+   saved URL; the server never sends it back. *@
+<div class="digest-card">
+    <RadzenCard>
+        <RadzenStack Gap="0.75rem">
+            <h2 class="digest-card__title">Weekly digest</h2>
+            <RadzenText TextStyle="TextStyle.Body2">
+                Once a week: lines added, the fastest-growing repositories, analysis failures and code-health
+                changes, posted to a Slack, Discord or other incoming webhook.
+            </RadzenText>
+
+            @if (_loading)
+            {
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.Small" />
+            }
+            else
+            {
+                <RadzenTemplateForm TItem="DigestSettingsDto" Data="@_form" Submit="@SaveAsync">
+                    <FluentValidationValidator TModel="DigestSettingsDto" Validator="@Validator" />
+                    <RadzenStack Gap="0.75rem">
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                            <RadzenSwitch @bind-Value="_form.Enabled" Name="Enabled" data-testid="digest-enabled"
+                                          InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Send the weekly digest" })" />
+                            <RadzenText TextStyle="TextStyle.Body2">Send the weekly digest</RadzenText>
+                        </RadzenStack>
+
+                        <div class="digest-card__field">
+                            <label for="digest-webhook" class="digest-card__label">Webhook URL</label>
+                            <RadzenTextBox id="digest-webhook" Name="WebhookUrl" @bind-Value="_form.WebhookUrl"
+                                           Placeholder="@(_saved.MaskedWebhookUrl is null ? "https://hooks.slack.com/services/…" : "Leave empty to keep the saved URL")"
+                                           autocomplete="off" spellcheck="false" class="digest-card__input" data-testid="digest-webhook" />
+                            <ValidationMessage For="@(() => _form.WebhookUrl)" />
+                            @if (_serverError is not null)
+                            {
+                                <div class="validation-message" role="alert">@_serverError</div>
+                            }
+                            @if (_saved.MaskedWebhookUrl is not null)
+                            {
+                                <RadzenText TextStyle="TextStyle.Caption" class="digest-card__note">
+                                    Saved: <code data-testid="digest-masked">@_saved.MaskedWebhookUrl</code>
+                                </RadzenText>
+                            }
+                        </div>
+
+                        <div class="digest-card__field">
+                            <label for="digest-day" class="digest-card__label">Day (UTC)</label>
+                            <RadzenDropDown TValue="DayOfWeek" id="digest-day" Name="Day" Data="@Days" @bind-Value="_form.Day"
+                                            class="digest-card__day" />
+                        </div>
+
+                        @if (_saved.LastError is not null)
+                        {
+                            <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" ShowIcon="true" AllowClose="false">
+                                The last digest was not delivered: @_saved.LastError
+                            </RadzenAlert>
+                        }
+                        else if (_saved.LastSentUtc is { } sent)
+                        {
+                            <RadzenText TextStyle="TextStyle.Caption" class="digest-card__note">Last sent @sent.ToString("d MMM yyyy, HH:mm") UTC.</RadzenText>
+                        }
+                        else if (_saved.Enabled)
+                        {
+                            <RadzenText TextStyle="TextStyle.Caption" class="digest-card__note">The first one goes out within the hour.</RadzenText>
+                        }
+
+                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                            <RadzenButton ButtonType="ButtonType.Submit" Text="Save digest" Icon="save" Size="ButtonSize.Small"
+                                          ButtonStyle="ButtonStyle.Primary" IsBusy="@_saving" BusyText="Saving…"
+                                          Disabled="@(_saving || _testing)" data-testid="digest-save" />
+                            <RadzenButton Text="Send test now" Icon="send" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                          Click="@SendTestAsync" IsBusy="@_testing" BusyText="Sending…"
+                                          Disabled="@(_saving || _testing || (_saved.MaskedWebhookUrl is null && string.IsNullOrWhiteSpace(_form.WebhookUrl)))"
+                                          data-testid="digest-test" />
+                        </RadzenStack>
+                    </RadzenStack>
+                </RadzenTemplateForm>
+            }
+        </RadzenStack>
+    </RadzenCard>
+</div>
+
+@code {
+    private static readonly DigestSettingsValidator Validator = new();
+    private static readonly DayOfWeek[] Days =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private const string Endpoint = "/api/settings/digest";
+
+    private DigestSettingsDto _saved = new();
+    private DigestSettingsDto _form = new();
+    private bool _loading = true;
+    private bool _saving;
+    private bool _testing;
+    private string? _serverError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _saved = await Http.GetAppJsonAsync(Endpoint, AppJsonSerializerContext.Default.DigestSettingsDto) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not load digest settings");
+        }
+        _form = new DigestSettingsDto { Enabled = _saved.Enabled, Day = _saved.Day };
+        _loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return; // duplicate-submit guard; the button is busy too
+        _saving = true;
+        _serverError = null;
+        try
+        {
+            using var response = await Http.PutAppJsonAsync(Endpoint, _form, AppJsonSerializerContext.Default.DigestSettingsDto);
+            if (!response.IsSuccessStatusCode)
+            {
+                _serverError = await ReadErrorAsync(response);
+                return;
+            }
+
+            _saved = await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.DigestSettingsDto) ?? _saved;
+            // The secret leaves the page: from here on only the masked form is shown.
+            _form.WebhookUrl = null;
+            Notifications.Notify(NotificationSeverity.Success, "Saved",
+                _saved.Enabled ? $"The digest goes out every {_saved.Day} (UTC)." : "The weekly digest is off.", 3000);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not save digest settings");
+            _serverError = "Could not save. Try again in a moment.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task SendTestAsync()
+    {
+        if (_testing) return;
+        _testing = true;
+        _serverError = null;
+        try
+        {
+            using var response = await Http.PostAppJsonAsync($"{Endpoint}/test",
+                new DigestSettingsDto { WebhookUrl = _form.WebhookUrl }, AppJsonSerializerContext.Default.DigestSettingsDto);
+            if (response.IsSuccessStatusCode)
+            {
+                Notifications.Notify(NotificationSeverity.Success, "Sent", "Check the channel for this week's digest.", 4000);
+                return;
+            }
+
+            var error = await ReadErrorAsync(response);
+            if (response.StatusCode == HttpStatusCode.BadRequest) _serverError = error;
+            else Notifications.Notify(NotificationSeverity.Error, "Not delivered", error, 6000);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Test digest failed");
+            Notifications.Notify(NotificationSeverity.Error, "Not delivered", "Could not reach the server.", 6000);
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    /// <summary>
+    /// The first field error of a ValidationProblem (the guard's reason a URL is refused), else the
+    /// problem's detail. ProblemDetailsParser alone would show the generic validation title.
+    /// </summary>
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.TooManyRequests) return "Too many requests. Try again in a minute.";
+        var body = await response.Content.ReadAsStringAsync();
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("errors", out var errors))
+                foreach (var field in errors.EnumerateObject())
+                    foreach (var message in field.Value.EnumerateArray())
+                        if (message.GetString() is { Length: > 0 } text) return text;
+            if (doc.RootElement.TryGetProperty("detail", out var detail) && detail.GetString() is { Length: > 0 } d) return d;
+        }
+        catch (JsonException)
+        {
+        }
+        return $"The server answered {(int)response.StatusCode}.";
+    }
+}

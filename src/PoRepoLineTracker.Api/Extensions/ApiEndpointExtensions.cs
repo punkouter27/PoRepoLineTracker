@@ -41,6 +41,7 @@ public static class ApiEndpointExtensions
         app.MapDiagnosticsEndpoints();
         app.MapContributorEndpoints();
         app.MapInsightsEndpoints();
+        app.MapDigestEndpoints();
         app.MapCodeHealthEndpoints();
 
         if (isDevOrTest)

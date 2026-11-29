@@ -6,8 +6,10 @@ namespace PoRepoLineTracker.Api.Features.Insights;
 /// Aggregates every tracked repository into the single figure set the Insights page's "All time" view
 /// renders. Everything that page shows reads the whole history; the 30-day figures and the movers
 /// are for the Repositories grid, which asks the same endpoint.
+/// <para><paramref name="RecentDays"/> sets that "recent" window. The weekly digest asks for 7 and
+/// reads the same fields (named for the default 30), so its figures cannot drift from the grid's.</para>
 /// </summary>
-public record GetPortfolioInsightsQuery(UserId UserId);
+public record GetPortfolioInsightsQuery(UserId UserId, int RecentDays = GetPortfolioInsightsQueryHandler.RecentWindowDays);
 
 public sealed class GetPortfolioInsightsQueryHandler(
     IRepositoryDataService repositoryDataService,
@@ -17,7 +19,7 @@ public sealed class GetPortfolioInsightsQueryHandler(
     private const int ActivityWindowDays = 365;
 
     /// <summary>Window for the Repositories grid's "recently" figures — movers, commit count.</summary>
-    private const int RecentWindowDays = 30;
+    internal const int RecentWindowDays = 30;
 
     /// <summary>Extensions shown individually in the language mix; the rest fold into "Other".</summary>
     private const int LanguageMixSize = 8;
@@ -65,7 +67,7 @@ public sealed class GetPortfolioInsightsQueryHandler(
         var commitsPerRepo = await repositoryDataService.GetAllRepositoriesWithCommitsAsync(request.UserId);
 
         var today = DateTime.UtcNow.Date;
-        var recentCutoff = today.AddDays(-RecentWindowDays);
+        var recentCutoff = today.AddDays(-request.RecentDays);
         var activityCutoff = today.AddDays(-(ActivityWindowDays - 1));
 
         var analysed = commitsPerRepo.Where(p => p.Commits.Count > 0).ToList();
@@ -174,7 +176,7 @@ public sealed class GetPortfolioInsightsQueryHandler(
 
         logger.LogInformation(
             "Portfolio insights for user {UserId}: {Repos} repos, {Lines} lines, {Commits} commits in {Days}d",
-            request.UserId, insights.RepositoryCount, insights.TotalLines, insights.Commits30Days, RecentWindowDays);
+            request.UserId, insights.RepositoryCount, insights.TotalLines, insights.Commits30Days, request.RecentDays);
 
         return insights;
     }

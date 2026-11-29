@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace PoRepoLineTracker.Integration;
 
@@ -62,6 +63,53 @@ public class ApiEndpointTests
         var persistedPreferences = await getResponse.Content.ReadFromJsonAsync<UserPreferences>();
         persistedPreferences.Should().NotBeNull();
         persistedPreferences!.FileExtensions.Should().BeEquivalentTo(ExpectedUpdatedExtensions);
+    }
+
+    [Fact]
+    public async Task DigestSettings_RefuseUnsafeUrls_AndNeverReturnTheSavedOne()
+    {
+        // Private, metadata and plain-http targets are refused on save and on "Send test now".
+        foreach (var url in new[] { "https://169.254.169.254/latest", "https://127.0.0.1/hook", "http://hooks.slack.com/x" })
+        {
+            (await _client.PutAsJsonAsync("/api/settings/digest", new DigestSettingsDto { Enabled = true, WebhookUrl = url }))
+                .StatusCode.Should().Be(HttpStatusCode.BadRequest, url);
+        }
+        (await _client.PostAsJsonAsync("/api/settings/digest/test", new DigestSettingsDto { WebhookUrl = "https://10.0.0.1/hook" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // The rest reads and writes the table; without Docker there is none (AzuriteFixture says so).
+        if (AzuriteState.ConnectionString is null) return;
+
+        // A public literal needs no DNS. The response, and every later read, carries only the mask.
+        const string secret = "https://8.8.8.8/services/T000/B000/integrationSECRETabcd";
+        var save = await _client.PutAsJsonAsync("/api/settings/digest", new DigestSettingsDto { Enabled = true, Day = DayOfWeek.Friday, WebhookUrl = secret });
+        save.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await save.Content.ReadAsStringAsync()).Should().NotContain("SECRET");
+
+        // Saving the day alone keeps the stored URL.
+        (await _client.PutAsJsonAsync("/api/settings/digest", new DigestSettingsDto { Enabled = true, Day = DayOfWeek.Monday }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await _client.GetStringAsync("/api/settings/digest");
+        body.Should().NotContain("SECRET");
+        var read = JsonSerializer.Deserialize<DigestSettingsDto>(body, JsonSerializerOptions.Web)!;
+        read.Enabled.Should().BeTrue();
+        read.Day.Should().Be(DayOfWeek.Monday);
+        read.MaskedWebhookUrl.Should().Be("https://8.8.8.8/…abcd");
+        read.WebhookUrl.Should().BeNull();
+
+        // The sweep's side of the row: its enabled-rows query finds it, and stamping an attempt
+        // merges into it without disturbing what the user saved.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<DigestSettingsStore>();
+            var row = (await store.GetEnabledAsync(CancellationToken.None)).Single(r => r.MaskedWebhookUrl == read.MaskedWebhookUrl);
+            store.ReadWebhookUrl(row).Should().Be(secret);
+            await store.RecordAttemptAsync(row.GetUserId(), DateTime.UtcNow, error: null);
+        }
+        var stamped = JsonSerializer.Deserialize<DigestSettingsDto>(await _client.GetStringAsync("/api/settings/digest"), JsonSerializerOptions.Web)!;
+        stamped.LastSentUtc.Should().NotBeNull();
+        stamped.LastError.Should().BeNull();
+        stamped.Day.Should().Be(DayOfWeek.Monday);
     }
 
     // ─── Repositories (Authenticated) ───────────────────────────────────
