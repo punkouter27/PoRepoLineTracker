@@ -90,6 +90,11 @@
         @* Keyed by year so a new year re-runs the entrance, the roll-up and the city. *@
         <section class="yir-hero u-enter" @key="_data.Year" @ref="_hero" aria-label="@($"{_data.Year} headline")">
             <canvas @ref="_cityCanvas" class="yir-city" aria-hidden="true"></canvas>
+            @* The city's sound, off by default (js/yearsound.js; Tone.js is not fetched until this turns on). *@
+            <RadzenButton Icon="@(_soundOn ? "volume_up" : "volume_off")" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                          Size="ButtonSize.Small" class="yir-sound" aria-pressed="@(_soundOn ? "true" : "false")"
+                          aria-label="Play the year as sound" title="@(_soundOn ? "Sound on" : "Sound off")"
+                          Click="@ToggleSoundAsync" data-testid="yir-sound" />
             <div class="yir-hero__text">
                 <p class="yir-kicker">@_data.Year in code</p>
                 <p class="yir-headline"><AnimatedNumber Value="@_data.Commits" RollIn="true" /> commits</p>
@@ -201,6 +206,10 @@
     private IJSObjectReference? _cityModule;
     private IJSObjectReference? _city;
     private string? _cityCanvasId;
+    private IJSObjectReference? _soundModule;
+    private bool _soundOn;
+    private bool _soundPrefRead;
+    private const string SoundKey = "porepolinetracker:yearSound";
 
     /// <summary>
     /// One figure. <see cref="Number"/> rolls up on an odometer, between <see cref="Prefix"/> and
@@ -217,6 +226,7 @@
         // Plain /insights opens on "All time" (owner, 2026-11-05); a year is /insights/{year}.
         _allTime = path is "insights/all" or "insights";
         _health = path == "insights/health";
+        if (NotYearView) await StopSoundAsync();
         var year = Year ?? DateTime.Now.Year;
         if (_loadedYear == year) return;
         _loadedYear = year;
@@ -320,6 +330,20 @@
             if (_city is not null) await _city.DisposeAsync();
             _city = await _cityModule.InvokeAsync<IJSObjectReference>("mount", _cityCanvas, string.Join(',', _data.DailyCommits), _data.Year);
             _ = CelebrateAsync(_data.Year);
+
+            // A few lines with no dependency, imported now so the sound toggle's click can call
+            // start() before yielding; Tone.js itself waits for that start().
+            _soundModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/yearsound.js");
+
+            // Remembered on: plays from the first click or key press (browsers need a gesture for audio).
+            if (!_soundPrefRead)
+            {
+                _soundPrefRead = true;
+                try { _soundOn = await JS.InvokeAsync<string?>("localStorage.getItem", SoundKey) == "on"; }
+                catch (Exception) { _soundOn = false; }
+                if (_soundOn) StateHasChanged();
+            }
+            if (_soundOn) await StartSoundAsync();
         }
         catch (Exception ex)
         {
@@ -334,7 +358,7 @@
         try
         {
             await JS.InvokeVoidAsync("fx.fireworks", _hero);
-            await JS.InvokeVoidAsync("fx.yearChord", string.Join(',', _data.MonthlyCommits));
+            if (!_soundOn) await JS.InvokeVoidAsync("fx.yearChord", string.Join(',', _data.MonthlyCommits));
         }
         catch (Exception) { }
     }
@@ -347,10 +371,45 @@
         catch (Exception) { }
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>
+    /// start() runs before the click handler first yields (the module is already loaded and
+    /// WebAssembly interop is synchronous), so the AudioContext it creates counts as started by
+    /// the gesture.
+    /// </summary>
+    private async Task ToggleSoundAsync()
     {
+        _soundOn = !_soundOn;
+        if (_soundOn) await StartSoundAsync();
+        else await StopSoundAsync();
+        try { await JS.InvokeVoidAsync("localStorage.setItem", SoundKey, _soundOn ? "on" : "off"); }
+        catch (Exception) { }
+    }
+
+    private async Task StartSoundAsync()
+    {
+        if (_city is null || _data is null || _soundModule is null) return;
         try
         {
+            await _soundModule.InvokeVoidAsync("start", _city, string.Join(',', _data.DailyCommits), string.Join(',', _data.DailyLinesChanged));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Year in review sound unavailable");
+        }
+    }
+
+    private async Task StopSoundAsync()
+    {
+        try { if (_soundModule is not null) await _soundModule.InvokeVoidAsync("stop"); }
+        catch (Exception) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopSoundAsync();
+        try
+        {
+            if (_soundModule is not null) await _soundModule.DisposeAsync();
             if (_city is not null)
             {
                 await _city.InvokeVoidAsync("dispose");

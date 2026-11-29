@@ -31,6 +31,9 @@ public sealed class YearInReviewDto
     /// <summary>Commits per day, indexed by day of the year from 0; 365 or 366 entries. Draws the page's city.</summary>
     public List<int> DailyCommits { get; set; } = [];
 
+    /// <summary>Lines added plus removed per day, indexed like <see cref="DailyCommits"/>. Pitches the city's sound.</summary>
+    public List<int> DailyLinesChanged { get; set; } = [];
+
     /// <summary>1–12; 0 when there was no activity.</summary>
     public int BusiestMonth { get; set; }
 

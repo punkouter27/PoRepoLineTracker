@@ -125,3 +125,25 @@
 .arc-legend__swatch--9  { background: var(--series-9); }
 .arc-legend__swatch--10 { background: var(--series-10); }
 .arc-legend__swatch--11 { background: var(--series-11); }
+
+/* ─── Timelapse ───────────────────────────────────────────────────────────── */
+
+.arc-play {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.arc-play ::deep .arc-play__slider {
+    flex: 1 1 12rem;
+    min-width: 8rem;
+}
+
+.arc-play__date {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    min-width: 7.5rem;
+}

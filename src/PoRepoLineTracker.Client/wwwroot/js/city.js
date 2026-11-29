@@ -18,11 +18,11 @@ layout(location=0) in vec3 pos;
 layout(location=1) in vec3 nrm;
 layout(location=2) in vec4 inst; // x, z, height, day of year (0-based)
 uniform mat4 viewProj;
-uniform float time, focusDay;
+uniform float time, focusDay, riseSpan;
 out vec3 vN, vW;
 out float vFoot, vTop, vGlow;
 void main(){
-    float t = max(time - inst.w / 365. * 1.4, 0.);
+    float t = max(time - inst.w / 365. * riseSpan, 0.);
     float rise = t <= 0. ? 0. : 1. - exp(-5. * t) * cos(10. * t);   // damped spring: overshoot, settle
     float h = inst.z * rise;
     vW = vec3(inst.x + pos.x * .78, pos.y * h, inst.y + pos.z * .78);
@@ -166,7 +166,7 @@ function program(gl, vertex, fragment) {
 }
 
 const LOW = [0.36, 0.25, 0.85], HIGH = [1.0, 0.45, 0.78], GLOW = [1.0, 0.8, 0.4];
-const NONE = { focus: () => { }, dispose: () => { } };
+const NONE = { focus: () => { }, replay: () => { }, dispose: () => { } };
 
 // daily: commits per day of the year, comma-separated (365 or 366 values). year: for the weekday
 // the year starts on, which sets each day's row.
@@ -230,7 +230,7 @@ export function mount(canvas, daily, year) {
         const FRAMES = [[-0.5, 0.42, 66], [0.35, 0.3, 54], [-0.9, 0.55, 48], [0.7, 0.36, 50], [-0.2, 0.62, 58], [1.0, 0.3, 46]];
         const camera = { az: -1.4, el: 0.9, dist: 110, x: 0, z: 0 };
         let goal = { az: FRAMES[0][0], el: FRAMES[0][1], dist: FRAMES[0][2], x: 0, z: 0 };
-        let focusDay = -100, start = performance.now(), last = start, frame = 0, disposed = false;
+        let focusDay = -100, start = performance.now(), last = start, frame = 0, disposed = false, riseSpan = 1.4;
 
         const resize = () => {
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -287,6 +287,7 @@ export function mount(canvas, daily, year) {
             gl.uniformMatrix4fv(tower.u.viewProj, false, viewProj);
             gl.uniform1f(tower.u.time, t);
             gl.uniform1f(tower.u.focusDay, focusDay);
+            gl.uniform1f(tower.u.riseSpan, riseSpan);
             gl.uniform1f(tower.u.maxH, 9.35);
             gl.uniform3fv(tower.u.camPos, eye);
             gl.uniform3fv(tower.u.low, LOW);
@@ -325,6 +326,13 @@ export function mount(canvas, daily, year) {
                     goal = { az: f[0] + (goal.az - (goal.az % (2 * Math.PI))), el: f[1], dist: f[2], x: 0, z: 0 };
                     focusDay = -100;
                 }
+                redraw();
+            },
+            // Rebuilds the city from flat, the year's towers rising over `seconds` (yearsound.js
+            // plays the days in step with it). Still under reduced motion: t stays past the end.
+            replay(seconds) {
+                riseSpan = seconds;
+                start = performance.now();
                 redraw();
             },
             dispose() {

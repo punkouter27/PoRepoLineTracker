@@ -208,6 +208,9 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 **Effects** (decoration, never on a data path)
 - `backdrop.js` (WebGL aurora behind the page), `fx.js` (sound, particle overlay, SVG filters, pointer surfaces) and `city.js` (the year view's 3D city). Pages call them through interop inside try/catch and pass lists as comma-joined strings. A page behaves the same if they never load.
 - Switches live in Settings → Appearance & effects: sound (`localStorage["sound"]`, off by default) and visual effects (`localStorage["fx"]` + `["backdrop"]`, applied on the next load). Nothing animates under `prefers-reduced-motion`; the backdrop is a still frame there.
+- Year in Review sound: the hero's own toggle (`localStorage["porepolinetracker:yearSound"]`, off by default) plays the year's days as notes while the city rebuilds (`js/yearsound.js`, `city.js` `replay`). Tone.js 15.1.22 is vendored in `wwwroot/lib/tone/` (MIT) and fetched only when sound starts; the service worker does not precache it. Its clock is `timeout`, since CSP `worker-src 'self'` refuses Tone's blob worker.
+- Growth chart timelapse: play/pause, a date scrubber and 1x/2x/4x replay the loaded history (no extra request); at the right-hand end the chart is the normal one. Under reduced motion it steps an eighth of the range per second and never starts on its own.
+- A finished analysis bursts from its grid row (`fx.supernova`, on the single completion path).
 
 **Configuration**
 - Registration-time config cannot come from `ConfigureAppConfiguration` (those delegates run after `Program.cs`'s top-level statements); tests use `builder.UseSetting(...)`.

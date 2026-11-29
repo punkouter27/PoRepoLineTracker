@@ -58,6 +58,9 @@ public class YearInReviewTests
         review.DailyCommits.Sum().Should().Be(5);
         review.DailyCommits[new DateTime(2026, 3, 1).DayOfYear - 1].Should().Be(1);
         review.DailyCommits[364].Should().Be(1);
+        review.DailyLinesChanged.Should().HaveCount(365);
+        review.DailyLinesChanged[new DateTime(2026, 3, 2).DayOfYear - 1].Should().Be(400);
+        review.DailyLinesChanged[364].Should().Be(5);
     }
 
     [Fact]

@@ -2,6 +2,8 @@
 @using PoRepoLineTracker.Shared.Domain
 @using Radzen
 @using Radzen.Blazor
+@implements IDisposable
+@inject IJSRuntime JS
 
 <ChartCard Title="All Repositories — Growth Overview"
            Description="@ChartDescription"
@@ -59,11 +61,12 @@
                LabelAutoRotation angles what is left so labels do not collide at narrow widths. *@
             <RadzenCategoryAxis FormatString="{0:MMM d}"
                                 Step="@_axisStep"
+                                Min="@_axisMin" Max="@_axisMax"
                                 LabelAutoRotation="-45">
                 <RadzenAxisTitle Text="Date" />
                 <RadzenGridLines Visible="true" />
             </RadzenCategoryAxis>
-            <RadzenValueAxis Min="0" Formatter="@ChartFormat.Lines">
+            <RadzenValueAxis Min="0" Max="@_valueMax" Formatter="@ChartFormat.Lines">
                 <RadzenAxisTitle Text="Lines of Code" />
                 <RadzenGridLines Visible="true" />
             </RadzenValueAxis>
@@ -74,6 +77,29 @@
                tree. Tooltip styling lives on .arc-tip inside the tooltip template instead. *@
             <RadzenChartTooltipOptions Shared="false" />
         </RadzenChart>
+
+        @* ─── Timelapse ────────────────────────────────────────────────────────────
+           Replays the same history up to a date: the slider scrubs, play walks it forward. At the
+           right-hand end (where it starts) nothing is cut and the chart is exactly the normal one. *@
+        @if (_rangeDays > 0)
+        {
+            <div class="arc-play" data-testid="growth-timelapse">
+                <RadzenButton Icon="@(_playing ? "pause" : "play_arrow")" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                              aria-label="@(_playing ? "Pause timelapse" : "Play timelapse")" title="@(_playing ? "Pause" : "Play the history")"
+                              Click="@TogglePlay" />
+                <RadzenSlider TValue="int" Value="@((int)_playPos)" Min="0" Max="@_rangeDays" Step="@ScrubStep" Change="@OnScrub"
+                              class="arc-play__slider" aria-label="Timelapse date" />
+                <span class="arc-play__date">@_rangeStart.AddDays((int)_playPos).ToString("MMM d, yyyy")</span>
+                <RadzenSelectBar TValue="int" Value="@_speed" Change="@OnSpeed" Size="ButtonSize.ExtraSmall"
+                                 aria-label="Timelapse speed">
+                    <Items>
+                        <RadzenSelectBarItem Text="1x" Value="1" />
+                        <RadzenSelectBarItem Text="2x" Value="2" />
+                        <RadzenSelectBarItem Text="4x" Value="4" />
+                    </Items>
+                </RadzenSelectBar>
+            </div>
+        }
 
         @* ─── Legend as selector ───────────────────────────────────────────────────
            The legend used to be a static list of every repo, which is exactly the control the
@@ -197,15 +223,137 @@
             TotalLines = r.TotalLines,
             DailyLineCounts = r.DailyLineCounts.Where(d => d.Date >= cutoff).ToList()
         }).Where(r => r.DailyLineCounts.Any()).ToList();
+
+        // New data or a new range: playback starts over at "everything shown".
+        StopPlayback();
+        var dates = _available.SelectMany(r => r.DailyLineCounts).Select(d => d.Date.Date).ToList();
+        _rangeStart = dates.Count > 0 ? dates.Min() : DateTime.UtcNow.Date;
+        _rangeDays = dates.Count > 0 ? (int)(dates.Max() - _rangeStart).TotalDays : 0;
+        _playPos = _rangeDays;
         Replot();
     }
 
     private void Replot()
     {
-        _plotted = _available.Where(r => IsSelected(r.RepositoryId)).ToList();
-        _axisStep = ChartFormat.DateAxisStep(_plotted.SelectMany(r => r.DailyLineCounts).Select(d => d.Date));
+        var selected = _available.Where(r => IsSelected(r.RepositoryId)).ToList();
+        _axisStep = ChartFormat.DateAxisStep(selected.SelectMany(r => r.DailyLineCounts).Select(d => d.Date));
+
+        // Mid-playback the axes are pinned to the whole range, so the lines grow into a fixed
+        // frame instead of the frame rescaling under them every tick.
+        DateTime? cut = (int)_playPos < _rangeDays ? _rangeStart.AddDays((int)_playPos) : null;
+        _plotted = cut is { } until ? Reveal(selected, until) : selected;
+        _axisMin = cut is null ? null : _rangeStart;
+        _axisMax = cut is null ? null : _rangeStart.AddDays(_rangeDays);
+        _valueMax = cut is null ? null : Math.Max(1, selected.SelectMany(r => r.DailyLineCounts).Select(d => d.TotalLines).DefaultIfEmpty().Max());
         _dirty = true;
     }
+
+    /// <summary>Each series cut to the points on or before <paramref name="until"/>; series with none left are dropped.</summary>
+    public static List<RepositoryLineCountHistoryDto> Reveal(IEnumerable<RepositoryLineCountHistoryDto> series, DateTime until) =>
+        series.Select(r => new RepositoryLineCountHistoryDto
+        {
+            RepositoryId = r.RepositoryId,
+            RepositoryName = r.RepositoryName,
+            Owner = r.Owner,
+            TotalLines = r.TotalLines,
+            DailyLineCounts = r.DailyLineCounts.Where(d => d.Date.Date <= until).ToList()
+        }).Where(r => r.DailyLineCounts.Any()).ToList();
+
+    // ─── Timelapse ───────────────────────────────────────────────────────────────────────────
+
+    private DateTime _rangeStart;
+    private int _rangeDays;
+    private double _playPos;
+    private int _speed = 1;
+    private bool _playing;
+    private bool _reducedMotion;
+    private object? _axisMin, _axisMax, _valueMax;
+    private CancellationTokenSource? _playCts;
+
+    /// <summary>At 1x the whole range plays in about 12 seconds (120 ticks of 100 ms).</summary>
+    private const int TicksPerPlay = 120;
+
+    /// <summary>
+    /// Days to advance per tick. Under reduced motion there is no smooth sweep: one tick a second,
+    /// an eighth of the range each (the same coarse step the slider snaps to), times the speed.
+    /// </summary>
+    public static double PlaybackStep(int rangeDays, int speed, bool reducedMotion) =>
+        (reducedMotion ? CoarseStep(rangeDays) : Math.Max(1, rangeDays / (double)TicksPerPlay)) * speed;
+
+    public static int CoarseStep(int rangeDays) => Math.Max(1, (int)Math.Ceiling(rangeDays / 8.0));
+
+    private string ScrubStep => (_reducedMotion ? CoarseStep(_rangeDays) : 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        // Playback never starts on its own, so all reduced motion changes is how it steps.
+        try { _reducedMotion = await JS.InvokeAsync<bool>("prefersReducedMotion"); }
+        catch (Exception) { _reducedMotion = false; }
+        if (_reducedMotion) { _dirty = true; StateHasChanged(); }
+    }
+
+    private void OnSpeed(int speed)
+    {
+        _speed = speed;
+        _dirty = true;
+    }
+
+    private void OnScrub(int day)
+    {
+        StopPlayback();
+        _playPos = Math.Clamp(day, 0, _rangeDays);
+        Replot();
+    }
+
+    private void TogglePlay()
+    {
+        if (_playing)
+        {
+            StopPlayback();
+            _dirty = true;
+            return;
+        }
+        _ = PlayAsync();
+    }
+
+    private async Task PlayAsync()
+    {
+        if ((int)_playPos >= _rangeDays) _playPos = 0;
+        var cts = _playCts = new CancellationTokenSource();
+        _playing = true;
+        Replot();
+        StateHasChanged();
+        var token = cts.Token;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(_reducedMotion ? 1000 : 100));
+        try
+        {
+            while (_playPos < _rangeDays && await timer.WaitForNextTickAsync(token))
+            {
+                _playPos = Math.Min(_rangeDays, _playPos + PlaybackStep(_rangeDays, _speed, _reducedMotion));
+                Replot();
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (_playCts != cts) return;
+        StopPlayback();
+        _dirty = true;
+        StateHasChanged();
+    }
+
+    private void StopPlayback()
+    {
+        _playCts?.Cancel();
+        _playCts?.Dispose();
+        _playCts = null;
+        _playing = false;
+    }
+
+    public void Dispose() => StopPlayback();
 
     protected override bool ShouldRender()
     {
