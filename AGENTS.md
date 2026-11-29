@@ -112,8 +112,8 @@ that fails only sometimes counts as failing.
 | --- | --- | --- |
 | Format | `dotnet format PoRepoLineTracker.slnx --verify-no-changes` | — |
 | Build | `dotnet build PoRepoLineTracker.slnx -c Release` (warnings are errors) | — |
-| Unit (196) | `dotnet test tests/PoRepoLineTracker.Unit -c Release --no-build` | nothing |
-| Integration (41) | `dotnet test tests/PoRepoLineTracker.Integration -c Release --no-build` | Docker for Testcontainers Azurite; without it prints "Docker is not running…" and runs on in-memory substitutes |
+| Unit (257) | `dotnet test tests/PoRepoLineTracker.Unit -c Release --no-build` | nothing |
+| Integration (42) | `dotnet test tests/PoRepoLineTracker.Integration -c Release --no-build` | Docker for Testcontainers Azurite; without it prints "Docker is not running…" and runs on in-memory substitutes |
 | E2E API (25) + E2E UI (27) | `pwsh scripts/run-e2e.ps1` (or `-Tier E2EAPI` / `-Tier E2EUI`) | Docker + Playwright browsers. Publishes the TRIMMED Release build (`-p:WasmApplicationEnvironmentName=Test`, the deploy's trimming with the dev sign-in allowed) to the temp folder, starts Azurite + that publish as `Test` on https://localhost:7207 / http://localhost:7208, runs both tiers, stops what it started |
 | E2E against a dev server | `E2E_BASE_URL=http://localhost:7208 dotnet test tests/PoRepoLineTracker.E2EAPI -c Release --no-build`; `E2E_BASE_URL=https://localhost:7207 dotnet test tests/PoRepoLineTracker.E2EUI -c Release --no-build` | a running app; otherwise every test skips ("No app instance reachable at …"). Quick loop only; the browser tier counts only against the publish above |
 | Run locally | `ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="https://localhost:7207;http://localhost:7208" KeyVault__Uri= dotnet run --project src/PoRepoLineTracker.Api --no-launch-profile` | Azurite on :10002 (`docker compose up -d`) or `AzureTableStorage__ConnectionString`; → https://localhost:7207 |
@@ -155,7 +155,7 @@ docker compose up -d                                          # Azurite (tables)
 dotnet build PoRepoLineTracker.slnx                           # warnings are errors (Directory.Build.props)
 dotnet run --project src/PoRepoLineTracker.Api --launch-profile https   # https://localhost:5001, hosts the WASM client too
 
-dotnet test tests/PoRepoLineTracker.Unit                      # 196 tests; CI runs it
+dotnet test tests/PoRepoLineTracker.Unit                      # 257 tests; CI runs it
 dotnet test tests/PoRepoLineTracker.Integration               # 41 tests; CI runs it. Testcontainers Azurite when Docker runs, in-memory substitutes (with a message) when not
 dotnet test tests/PoRepoLineTracker.E2EAPI                    # 25 tests; needs the app running
 dotnet test tests/PoRepoLineTracker.E2EUI                     # 27 tests; needs the app running + `playwright.ps1 install` once
@@ -191,7 +191,7 @@ One deployable: `PoRepoLineTracker.Api` (ASP.NET Core 10 minimal APIs) serves th
 ### CI/CD and Azure
 
 - `.github/workflows/deploy.yml` is the only workflow. A push to `master` checks formatting
-  (`dotnet format --verify-no-changes`), builds Release (warnings are errors), runs the Unit tier (196 tests) and
+  (`dotnet format --verify-no-changes`), builds Release (warnings are errors), runs the Unit tier (257 tests) and
   the Integration tier (41 tests, Testcontainers Azurite on the runner's Docker), publishes, deploys and waits for
   `/health/live` to report the pushed commit in `X-Commit`. A red check stops the deploy and the live site keeps its
   last good build. E2E tiers, Bicep (`scripts/ci-checks.ps1`) and `scripts/post-deploy-smoke.ps1` run locally.

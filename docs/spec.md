@@ -97,7 +97,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 
 ## 7. Testing
 
-- **Tier sizes (2026-11-29):** 196 Unit, 41 Integration, 25 E2EAPI, 21 E2EUI. Keep them small: merge before adding.
+- **Tier sizes (2026-11-29):** 257 Unit, 42 Integration, 25 E2EAPI, 21 E2EUI. Keep them small: merge before adding.
 - **CI gate:** Unit and Integration (Testcontainers Azurite on the runner's Docker). E2E runs locally against a running app. Composition-root changes (`Program.cs`, `AddInfrastructure`, `AddAuth`, middleware order, endpoint metadata) only fail in Integration.
 - **Dev/test auth:** `X-Fake-User` (a GUID verbatim; any other string hashes to a stable GUID). Writes also need the antiforgery pair (`api-tests.http`). Registering `FakeAuthHandler` in Production crashes at startup.
 - **Chart data:** `POST /api/dev/seed/repository` (Development only, idempotent). Without it E2EUI chart tests skip.
