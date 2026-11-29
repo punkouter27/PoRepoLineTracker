@@ -16,7 +16,9 @@ const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 // The app shell only. Everything the Blazor runtime needs to boot, plus the static assets the
 // first paint depends on.
 const offlineAssetsInclude = [/\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/];
-const offlineAssetsExclude = [/^service-worker\.js$/];
+// lib/transformers is ~27 MB (the ONNX runtime's wasm) used only by the Similar repositories card;
+// precaching it would make every install download it. It loads on demand and the HTTP cache keeps it.
+const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/transformers\//];
 
 // Paths that must NEVER be answered from the cached shell.
 //

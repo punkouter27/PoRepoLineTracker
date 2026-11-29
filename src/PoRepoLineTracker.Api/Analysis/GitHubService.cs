@@ -604,7 +604,54 @@ public sealed class GitHubService : IGitHubService, IDisposable
         }
     }
 
-    // Private class for deserializing GitHub API response
+    public async Task<(string Description, string Readme)> GetRepositoryAboutAsync(
+        string owner, string name, string? accessToken, int maxReadmeChars, CancellationToken cancellationToken = default)
+    {
+        // Owner/name go into a URL path: escape them, even though stored rows were validated.
+        var path = $"repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(name)}";
+
+        string description = string.Empty;
+        using (var response = await SendAsync(path, accessToken, accept: null, cancellationToken))
+        {
+            if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+            {
+                response.EnsureSuccessStatusCode();
+                using var doc = await System.Text.Json.JsonDocument.ParseAsync(
+                    await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+                if (doc.RootElement.TryGetProperty("description", out var d) && d.ValueKind == System.Text.Json.JsonValueKind.String)
+                    description = d.GetString() ?? string.Empty;
+            }
+        }
+
+        string readme = string.Empty;
+        // The raw media type returns the file itself rather than base64 inside JSON. Only the
+        // first maxReadmeChars are read off the stream.
+        using (var response = await SendAsync($"{path}/readme", accessToken, "application/vnd.github.raw+json", cancellationToken))
+        {
+            if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+            {
+                response.EnsureSuccessStatusCode();
+                using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken), Encoding.UTF8);
+                var buffer = new char[Math.Max(0, maxReadmeChars)];
+                var read = await reader.ReadBlockAsync(buffer, cancellationToken);
+                readme = new string(buffer, 0, read);
+            }
+        }
+
+        return (description, readme);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(string path, string? accessToken, string? accept, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        // No token: the named client's server PAT (if configured) or anonymous, which still
+        // reads public repositories.
+        if (!string.IsNullOrEmpty(accessToken))
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        if (accept is not null)
+            request.Headers.Accept.ParseAdd(accept);
+        return await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
 
     public void Dispose() => _reader?.Dispose();
 }

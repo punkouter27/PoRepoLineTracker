@@ -62,4 +62,11 @@ public interface IGitHubService
     Task<IReadOnlyDictionary<string, FileChurn>> GetFileChurnAsync(string repositoryPath, DateTime sinceUtc);
 
     Task<IEnumerable<GitHubUserRepositoryDto>> GetUserRepositoriesAsync(string accessToken);
+
+    /// <summary>
+    /// A repository's GitHub description and the first <paramref name="maxReadmeChars"/> characters
+    /// of its README. Either is empty when GitHub has none (404). Other failures throw.
+    /// </summary>
+    Task<(string Description, string Readme)> GetRepositoryAboutAsync(
+        string owner, string name, string? accessToken, int maxReadmeChars, CancellationToken cancellationToken = default);
 }
