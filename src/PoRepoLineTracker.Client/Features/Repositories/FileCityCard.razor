@@ -1,0 +1,173 @@
+@implements IAsyncDisposable
+@inject RepoApiClient Api
+@inject IJSRuntime JS
+@inject ILogger<FileCityCard> Logger
+
+@* The repository as a city (js/file-city.js): one tower per file, height by code lines, colour by
+   commits in the page's range, districts by top-level directory. Decoration over the hotspots
+   endpoint's all-files view (?all=true), so it agrees with the Hotspots tab on every number.
+
+   RepositoryDetail also asks it to collapse when the repository is deleted (CollapseAsync). That
+   is decoration too: every call here swallows its own failure and returns, so the delete never
+   waits on, or is lost to, the city.
+
+   Rooted at a plain <div> for the scoped CSS; the ChartCard around the canvas is reached with ::deep. *@
+<div class="file-city">
+    <ChartCard Title="File city"
+               Description="@Description"
+               IsLoading="@_loading"
+               ErrorMessage="@_error"
+               OnRetry="@LoadAsync"
+               IsEmpty="@(_data is null || _data.Files.Count == 0)"
+               EmptyIcon="location_city"
+               EmptyText="@(_data is { HasClone: false } ? "The server has no copy of this repository right now." : "No counted files yet.")"
+               EmptyHint="@(_data is { HasClone: false } ? "Re-analyze to fetch it again; the city is read from the clone." : null)">
+        <ChildContent>
+            @if (_data is not null)
+            {
+                <div class="file-city__stage">
+                    @* Keyed by range: a new range is a new canvas, so the city is mounted afresh and rises again. *@
+                    <canvas @key="_loadedDays" @ref="_canvas" class="file-city__canvas" aria-hidden="true"></canvas>
+                    <div @ref="_tip" class="file-city__tip" role="tooltip" hidden></div>
+                </div>
+                <div class="file-city__legend">
+                    <span>Height = code lines (square-root scale)</span>
+                    <span class="file-city__ramp-group">
+                        <span>Colour = commits in range</span>
+                        <span class="file-city__ramp" aria-hidden="true"></span>
+                        <span>none → most</span>
+                    </span>
+                    <span>@Summary</span>
+                </div>
+            }
+        </ChildContent>
+    </ChartCard>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RepositoryId RepositoryId { get; set; }
+    [Parameter] public int Days { get; set; } = 180;
+
+    private HotspotsDto? _data;
+    private bool _loading = true;
+    private string? _error;
+    private int _loadedDays = -1;
+
+    private ElementReference _canvas;
+    private ElementReference _tip;
+    private string? _mountedCanvasId;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _city;
+
+    private string Description => $"Every file as a tower, grouped by top-level folder; hover for details (last {Days} days)";
+
+    private string Summary
+    {
+        get
+        {
+            if (_data is null) return string.Empty;
+            var districts = _data.Files.Select(f => f.Path.Contains('/') ? f.Path[..f.Path.IndexOf('/')] : "/").Distinct().Count();
+            var shown = $"{_data.Files.Count:N0} files in {districts:N0} folder{(districts == 1 ? "" : "s")}";
+            return _data.Files.Count >= 1500 ? $"{shown} (the largest 1,500)" : shown;
+        }
+    }
+
+    protected override Task OnParametersSetAsync() => _loadedDays == Days ? Task.CompletedTask : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loadedDays = Days;
+        _loading = true;
+        _error = null;
+        try
+        {
+            _data = await Api.GetFileCityAsync(RepositoryId, Days);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            _data = null; // never analysed: the empty state
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "File city unavailable for {RepositoryId}", RepositoryId);
+            _error = $"Could not load the file city: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    /// <summary>Mounted once per canvas element; the module disposes a city whose canvas left the page.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_loading || _data is not { Files.Count: > 0 } || _mountedCanvasId == _canvas.Id) return;
+        _mountedCanvasId = _canvas.Id;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/file-city.js");
+            if (_city is not null) await _city.DisposeAsync();
+            _city = await _module.InvokeAsync<IJSObjectReference>("mount", _canvas,
+                string.Join('\n', _data.Files.Select(f => f.Path)),
+                string.Join(',', _data.Files.Select(f => f.CodeLines)),
+                string.Join(',', _data.Files.Select(f => f.Commits)),
+                _tip);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "File city effects unavailable");
+        }
+    }
+
+    /// <summary>Starts loading the physics worker (on the Delete click, while the confirmation is open).</summary>
+    public async Task PrepareCollapseAsync()
+    {
+        if (_city is null) return;
+        try { await _city.InvokeVoidAsync("prepare"); }
+        catch (Exception) { }
+    }
+
+    /// <summary>
+    /// Plays the collapse (about 1.5 s) or returns at once when it cannot: reduced motion, effects
+    /// off, no WebGL2, the city mostly off screen, or the worker not ready within 500 ms (all
+    /// decided in file-city.js). Capped here at 2.5 s whatever the browser does.
+    /// </summary>
+    public async Task CollapseAsync()
+    {
+        if (_city is null) return;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2.5));
+            await _city.InvokeAsync<bool>("collapse", cts.Token);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "File city collapse skipped");
+        }
+    }
+
+    /// <summary>The delete failed after a collapse: put the city back.</summary>
+    public async Task ResetAsync()
+    {
+        if (_city is null) return;
+        try { await _city.InvokeVoidAsync("reset"); }
+        catch (Exception) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_city is not null)
+            {
+                await _city.InvokeVoidAsync("dispose");
+                await _city.DisposeAsync();
+            }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (Exception)
+        {
+            // JSDisconnectedException on teardown; the city disposes itself once its canvas is gone.
+        }
+    }
+}

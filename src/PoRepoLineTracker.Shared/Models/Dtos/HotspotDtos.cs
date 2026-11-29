@@ -15,7 +15,8 @@ public sealed class HotspotsDto
     /// <summary>The commit the sizes were measured at (full SHA, for links to GitHub).</summary>
     public string CommitSha { get; set; } = string.Empty;
 
-    /// <summary>How many counted files changed in the window; <see cref="Files"/> is capped below it.</summary>
+    /// <summary>How many counted files changed in the window; <see cref="Files"/> is capped below it
+    /// (in the file city's <c>?all=true</c> view <see cref="Files"/> also holds the unchanged ones, with 0 commits).</summary>
     public int FilesChanged { get; set; }
 
     /// <summary>Highest hotspot score first.</summary>

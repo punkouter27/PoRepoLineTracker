@@ -41,6 +41,23 @@ public class HotspotsTests
     }
 
     [Fact]
+    public void City_keeps_unchanged_files_with_zero_commits_and_orders_by_size()
+    {
+        static SourceFile Lines(string path, int count) =>
+            new(path, ".cs", string.Join('\n', Enumerable.Range(0, count).Select(i => $"var x{i} = {i};")));
+
+        var files = new[] { Lines("src/Small.cs", 5), Lines("Untouched.cs", 500), Lines("src/Mid.cs", 60), new SourceFile("Empty.cs", ".cs", "") };
+        var churn = new Dictionary<string, FileChurn> { ["src/Small.cs"] = new(7, 30), ["Deleted.cs"] = new(9, 9) };
+
+        var city = GetRepositoryHotspotsQueryHandler.City(files, churn);
+
+        city.Select(f => f.Path).Should().Equal("Untouched.cs", "src/Mid.cs", "src/Small.cs");
+        city[0].Commits.Should().Be(0);
+        city[2].Commits.Should().Be(7);
+        city[2].LinesChanged.Should().Be(30);
+    }
+
+    [Fact]
     public void Treemap_tiles_every_value_inside_the_box_with_areas_proportional_to_value()
     {
         double[] values = [500, 300, 120, 50, 20, 8, 2];

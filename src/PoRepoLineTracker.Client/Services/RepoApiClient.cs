@@ -56,6 +56,10 @@ public sealed class RepoApiClient(HttpClient http)
     public Task<CoChangeGraphDto?> GetCoChangeGraphAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/cochange", AppJsonSerializerContext.Default.CoChangeGraphDto, ct);
 
+    /// <summary>Every counted file (up to 1500, largest first) with its commits in the range: the file city.</summary>
+    public Task<HotspotsDto?> GetFileCityAsync(RepositoryId repositoryId, int days, CancellationToken ct = default) =>
+        http.GetAppJsonAsync($"/api/repositories/{repositoryId}/hotspots/{days}?all=true", AppJsonSerializerContext.Default.HotspotsDto, ct);
+
     public Task<PortfolioInsightsDto?> GetPortfolioInsightsAsync(CancellationToken ct = default) =>
         http.GetAppJsonAsync("/api/insights/portfolio", AppJsonSerializerContext.Default.PortfolioInsightsDto, ct);
 

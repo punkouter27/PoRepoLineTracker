@@ -75,7 +75,7 @@ internal static class RepositoryEndpoints
         })
         .WithName("GetRepositoryPunchcard");
 
-        repos.MapGet("/{repositoryId}/hotspots/{days}", async (RepositoryId repositoryId, int days, HttpContext ctx, GetRepositoryHotspotsQueryHandler hotspotsHandler, IRepositoryDataService repoDataService, CancellationToken cancellationToken) =>
+        repos.MapGet("/{repositoryId}/hotspots/{days}", async (RepositoryId repositoryId, int days, bool? all, HttpContext ctx, GetRepositoryHotspotsQueryHandler hotspotsHandler, IRepositoryDataService repoDataService, CancellationToken cancellationToken) =>
         {
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
@@ -85,7 +85,8 @@ internal static class RepositoryEndpoints
 
             // A git log over decades of history is the expensive end of this; ten years covers
             // every range the page offers.
-            var hotspots = await hotspotsHandler.Handle(new GetRepositoryHotspotsQuery(repositoryId, Math.Clamp(days, 1, 3650)), cancellationToken);
+            // ?all=true is the file city: every counted file, not just the changed top ten.
+            var hotspots = await hotspotsHandler.Handle(new GetRepositoryHotspotsQuery(repositoryId, Math.Clamp(days, 1, 3650), all == true), cancellationToken);
             return hotspots is null ? Results.NotFound() : Results.Ok(hotspots);
         })
         .WithName("GetRepositoryHotspots");
