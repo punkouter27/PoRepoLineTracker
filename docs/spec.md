@@ -96,7 +96,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 
 ## 7. Testing
 
-- **Tier sizes (2026-11-20):** 142 Unit, 38 Integration, 25 E2EAPI, 21 E2EUI. Keep them small: merge before adding.
+- **Tier sizes (2026-11-29):** 196 Unit, 41 Integration, 25 E2EAPI, 21 E2EUI. Keep them small: merge before adding.
 - **CI gate:** Unit and Integration (Testcontainers Azurite on the runner's Docker). E2E runs locally against a running app. Composition-root changes (`Program.cs`, `AddInfrastructure`, `AddAuth`, middleware order, endpoint metadata) only fail in Integration.
 - **Dev/test auth:** `X-Fake-User` (a GUID verbatim; any other string hashes to a stable GUID). Writes also need the antiforgery pair (`api-tests.http`). Registering `FakeAuthHandler` in Production crashes at startup.
 - **Chart data:** `POST /api/dev/seed/repository` (Development only, idempotent). Without it E2EUI chart tests skip.
@@ -112,7 +112,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - **Cookies:** HTTPS-only outside Development; the `__Host-` antiforgery cookie is keyed on `Security:RequireSecureCookies`, not the environment name.
 - **Validation at trust boundaries:** owner/name restricted to GitHub's character set (`Shared/RepositoryValidators`); every submitting form (Add extension, extension row edit, Save preferences, Delete-account confirmation, bulk add) validates with a FluentValidation validator in `Shared/RepositoryValidators.cs`, shown inline through `Client/Layout/FluentValidationValidator`, with the submit disabled while it runs; `PUT /api/settings/user-preferences` and `POST /api/repositories/bulk` return `ValidationProblem` from the same validators (2026-11-17); the clone URL is always built server-side (`GitHubRepository.CloneUrlFor`), never accepted from a caller, because the user's token is embedded in it. `returnUrl` on `/auth/login` must be local. Ownership and authorization are checked before storage.
 - **Anonymous surface** is exactly: antiforgery token, `/auth/*`, `/health`, `/health/live`, `/badge/*`, `/share/*`, the webhook receiver and the SPA fallback. `AuthorizationFallbackTests` pins the list.
-- **Rate limits:** 30/min per user on bulk-add and re-analyse; 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
+- **Rate limits:** 30/min per user on bulk-add, re-analyse and the digest's "Send test now"; 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
 - **Tokens:** GitHub tokens are encrypted at rest (`IDataProtector`). The server PAT (`GitHub:PAT`) is used only in Development and Test.
 - **Trim-safe JSON:** every wire type has a `[JsonSerializable]` entry; the reflection resolver is unreachable from the client.
 - **Single sources of truth:** repository size (`RepositoryTotals`), streaks (`CommitStreaks`), failure classification (`AnalysisFailure`), progress frames (`AnalysisProgressDto`), routes (`AppRoutes`), ownership (`RepositoryOwnership`).
@@ -183,6 +183,13 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - Both views draw GitHub-style contribution calendars (`Components/Charts/ContributionCalendar`): the year view one for its year (from `DailyCommits`, viewer-local days), "All time" one per active year, newest first (from `Activity`, UTC days, ten-year cap). Fixed thresholds 1–2 / 3–5 / 6–10 / 11+, GitHub's greens, days after today not drawn.
 - Language drift is measured in share, not lines: a type's share can grow while it shrinks.
 - Contributor share is weighted by lines added, not averaged per commit.
+
+**Weekly digest** (Settings → Weekly digest; `Features/Insights/WeeklyDigest*.cs`, `DigestEndpoints`, `WebhookUrlGuard`)
+- `GET`/`PUT /api/settings/digest`, `POST /api/settings/digest/test`. Stored as a `DIGEST`-partition row in the preferences table (not a new table; its own row so a preferences save, which replaces that row, cannot wipe it). Account delete removes it with the preferences.
+- The webhook URL is a secret: encrypted at rest (Data Protection, like the GitHub token), accepted on writes, never returned (reads carry `https://host/…last4`), never logged (masked; the named client's request loggers are removed and the send runs under `SuppressInstrumentationScope`, so no span records `url.full`). An empty URL on a PUT keeps the stored one.
+- SSRF guard: https only, no userinfo, every resolved address must be public (no loopback, RFC 1918, CGNAT, link-local/metadata, Azure wire server, multicast/reserved, IPv6 ULA/link-local, or IPv4 embedded in mapped/NAT64/6to4/Teredo forms). Checked on save and test (400 with the reason), and again in the client's `ConnectCallback`, which dials exactly the addresses it checked (DNS rebinding); no redirects, no proxy. Standard resilience pipeline per authority: 5 s attempt, 20 s total, 2 retries.
+- Content: `GetPortfolioInsightsQuery(userId, RecentDays: 7)` (lines added, commits, top 3 movers), repositories with `LastAnalysisError` (classified by `AnalysisFailure`, raw stderr never sent), and code-health changes from the memo only (no tree walks; a repository nobody scored is left out). Slack-compatible `text` + `blocks`; a `discord.com/api/webhooks/` URL gets `content` with `allowed_mentions.parse = []`.
+- Schedule: `WeeklyDigestService` sweeps 2 minutes after start, then hourly. Due when switched on and not attempted since 00:00 UTC of the latest chosen day, so a day missed while the F1 host slept is caught up at the next wake that week. One attempt per week; a failure is stored and shown on the card. "Send test now" does not count as the week's send.
 
 **Hotspots**
 - `GET /api/repositories/{id}/hotspots/{days}` (1–3650): change counts from `git log --numstat --no-renames`, sizes and complexity from the same walk Code Health uses. Ranked by commits × code lines, top 10, cached an hour per (repository, days, newest SHA). No clone → `HasClone: false`.

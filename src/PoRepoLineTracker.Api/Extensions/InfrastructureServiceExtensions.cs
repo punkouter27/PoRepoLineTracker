@@ -215,6 +215,8 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<GetCodeHealthTrendQueryHandler>();
         services.AddScoped<GetPortfolioCodeHealthQueryHandler>();
         services.AddScoped<PoRepoLineTracker.Api.Features.PullRequests.GetPullRequestMetricsQueryHandler>();
+        // Weekly digest: its store, builder, sender, hourly sweep and SSRF-guarded webhook client.
+        services.AddWeeklyDigest();
 
         // Health checks — all three dependencies share the same registry so /health and
         // /api/diag agree (docs/spec.md §11.3). Names use hyphens to match the documented contract and

@@ -129,3 +129,40 @@ public sealed class DeleteAccountConfirmationValidator : AbstractValidator<Delet
             .WithMessage($"Type {DeleteAccountConfirmation.Word} in capitals to confirm.");
     }
 }
+
+/// <summary>
+/// The shape a digest webhook URL must have. Only the shape: whether the host resolves to a public
+/// address is the server's call (<c>WebhookUrlGuard</c>), because the browser cannot resolve DNS
+/// and its answer would not be the server's anyway.
+/// </summary>
+public static class DigestWebhookRules
+{
+    public const int MaxLength = 2048;
+
+    /// <summary>
+    /// Absolute https with a host and no user:password part. Plain http is refused because the URL
+    /// is the credential and the digest is about the user's code; userinfo is refused because it
+    /// is the classic way to make <c>https://hooks.slack.com@evil.example/</c> read as Slack.
+    /// </summary>
+    public static bool IsWellFormed(string? url) =>
+        url is { Length: > 0 and <= MaxLength }
+        && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && uri.Host.Length > 0
+        && uri.UserInfo.Length == 0;
+}
+
+/// <summary>Rules for <c>PUT /api/settings/digest</c>; the Settings card checks the same before sending.</summary>
+public sealed class DigestSettingsValidator : AbstractValidator<DigestSettingsDto>
+{
+    public DigestSettingsValidator()
+    {
+        RuleFor(x => x.Day).IsInEnum().WithMessage("Pick a day of the week.");
+
+        // Empty means "keep the stored URL" (the page never sees it again after a save).
+        RuleFor(x => x.WebhookUrl)
+            .Must(DigestWebhookRules.IsWellFormed)
+            .When(x => !string.IsNullOrWhiteSpace(x.WebhookUrl))
+            .WithMessage("Use the full https:// webhook URL from Slack, Discord or your service.");
+    }
+}

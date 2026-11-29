@@ -115,6 +115,16 @@ public class UserPreferencesService : IUserPreferencesService
         {
             // Never saved preferences — nothing to delete.
         }
+
+        // The weekly-digest row shares this table (DigestSettingsStore); it holds the user's
+        // webhook URL, so account deletion must not leave it behind.
+        try
+        {
+            await _preferencesTableClient.DeleteEntityAsync(DigestSettingsEntity.Partition, userId.ToString(), Azure.ETag.All);
+        }
+        catch (Azure.RequestFailedException ex) when (ex.Status == 404)
+        {
+        }
     }
 
     public async Task<List<string>> GetFileExtensionsAsync(UserId userId)

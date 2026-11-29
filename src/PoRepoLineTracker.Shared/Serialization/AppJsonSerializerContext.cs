@@ -98,8 +98,8 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(PullRequestMetricsDto))]
 [JsonSerializable(typeof(OpenPullRequestDto))]
 [JsonSerializable(typeof(PullRequestWeekDto))]
-
 [JsonSerializable(typeof(CoChangeGraphDto))]
+[JsonSerializable(typeof(DigestSettingsDto))]
 
 // ─── Primitive collections persisted as JSON columns in Azure Table Storage ─────────────────
 [JsonSerializable(typeof(List<string>))]
