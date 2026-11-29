@@ -32,6 +32,7 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
             Year = year,
             MonthlyCommits = [.. new int[12]],
             DailyCommits = [.. new int[DateTime.IsLeapYear(year) ? 366 : 365]],
+            DailyLinesChanged = [.. new int[DateTime.IsLeapYear(year) ? 366 : 365]],
             AvailableYears = data.SelectMany(d => d.Commits)
                 .Select(c => (c.CommitDate + offset).Year)
                 .Distinct()
@@ -71,6 +72,7 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
                 result.LinesRemoved += commit.LinesRemoved;
                 result.MonthlyCommits[local.Month - 1]++;
                 result.DailyCommits[local.DayOfYear - 1]++;
+                result.DailyLinesChanged[local.DayOfYear - 1] += commit.LinesAdded + commit.LinesRemoved;
                 hours[local.Hour]++;
                 weekdays[(int)local.DayOfWeek]++;
                 activeDates.Add(local.Date);

@@ -217,3 +217,18 @@
 ::deep .yir-scope.yir-scope {
     width: 9rem;
 }
+
+/* The hero's sound toggle, top-right over the city. Radzen renders the button, hence ::deep. */
+::deep .yir-sound.yir-sound {
+    position: absolute;
+    top: var(--space-sm);
+    right: var(--space-sm);
+    z-index: 2;
+    color: #fff;
+    background: rgb(30 10 60 / 0.35);
+    border-radius: 999px;
+}
+
+::deep .yir-sound.yir-sound:hover {
+    background: rgb(30 10 60 / 0.55);
+}
