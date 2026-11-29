@@ -45,8 +45,14 @@
                    reachable from the onboarding empty state alone, which stops rendering as soon as
                    one repository is tracked — so a repo created on GitHub later could never be
                    imported without removing everything first. *@
-                <RadzenButton Text="Add repositories"
+                <RadzenButton Text="Pick repositories"
                               Icon="add"
+                              ButtonStyle="ButtonStyle.Primary"
+                              Variant="Variant.Outlined"
+                              Size="ButtonSize.Medium"
+                              Click="@OpenAddOneRepositoryDialog" />
+                <RadzenButton Text="Add all"
+                              Icon="cloud_download"
                               ButtonStyle="ButtonStyle.Primary"
                               Size="ButtonSize.Medium"
                               Click="@OpenAddRepositoryDialog" />
@@ -69,7 +75,9 @@
     {
         <EmptyState Kind="EmptyStateKind.Onboarding" Title="No repositories yet"
                     Description="Add your first GitHub repository and start tracking lines of code over time."
-                    OnClick="@OpenAddRepositoryDialog" />
+                    OnClick="@OpenAddRepositoryDialog"
+                    SecondaryCtaText="Pick Repositories"
+                    OnSecondaryClick="@OpenAddOneRepositoryDialog" />
     }
     else
     {
@@ -472,10 +480,22 @@
 
     // ToRelativeTime moved to ChartFormat — it was duplicated verbatim on RepositoryDetail.
 
-    private async Task OpenAddRepositoryDialog()
+    private Task OpenAddRepositoryDialog() => OpenAddDialog(pickOne: false);
+
+    private Task OpenAddOneRepositoryDialog() => OpenAddDialog(pickOne: true);
+
+    private async Task OpenAddDialog(bool pickOne)
     {
+        var parameters = new Dictionary<string, object?>
+        {
+            [nameof(AddRepository.PickOne)] = pickOne,
+            [nameof(AddRepository.TrackedFullNames)] = pageState.Repositories
+                .Select(r => $"{r.Owner}/{r.Name}").ToList(),
+        };
+
         var result = await DialogService.OpenAsync<AddRepository>(
-            "Add repositories",
+            pickOne ? "Pick repositories" : "Add all repositories",
+            parameters,
             options: new DialogOptions
             {
                 Width = "min(680px, 95vw)",

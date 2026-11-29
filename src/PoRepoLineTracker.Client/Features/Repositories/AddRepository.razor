@@ -64,6 +64,35 @@
             </RadzenStack>
         </RadzenCard>
     }
+    else if (PickOne && pageState.GitHubUserRepositories.Count > 0)
+    {
+        @* Pick mode: a searchable, multi-select list of every repository on the account. Unlike the
+           one-click import, forks and archived repositories are offered here — choosing one by
+           name is a deliberate act, so the filter that protects the bulk import does not apply. *@
+        <RadzenStack Gap="0.75rem">
+            <RadzenText TextStyle="TextStyle.Body2">Choose one or more repositories from your GitHub account to track.</RadzenText>
+            <RadzenDropDown TValue="IEnumerable<string>"
+                            Multiple="true"
+                            Chips="true"
+                            MaxSelectedLabels="6"
+                            Data="@PickerItems"
+                            TextProperty="@nameof(PickerItem.Label)"
+                            ValueProperty="@nameof(PickerItem.FullName)"
+                            @bind-Value="@_pickedFullNames"
+                            AllowFiltering="true"
+                            FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                            FilterOperator="StringFilterOperator.Contains"
+                            Placeholder="Search your repositories…"
+                            Style="width: 100%;"
+                            aria-label="GitHub repository" />
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+                <RadzenButton Text="@AddPickedLabel" Icon="add" ButtonStyle="ButtonStyle.Primary"
+                              Disabled="@(PickedCount == 0)"
+                              Click="@AddPickedRepository" />
+            </RadzenStack>
+        </RadzenStack>
+    }
 </RadzenStack>
 </div>
 @code {
@@ -83,8 +112,61 @@
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// True: show a searchable picker and add the repositories the user chooses. False (the
+    /// default): the one-click import of every non-fork, non-archived repository.
+    /// </summary>
+    [Parameter] public bool PickOne { get; set; }
+
+    /// <summary>"owner/name" of repositories already tracked, so the picker can label them.</summary>
+    [Parameter] public IReadOnlyCollection<string> TrackedFullNames { get; set; } = Array.Empty<string>();
+
+    private IEnumerable<string> _pickedFullNames = Array.Empty<string>();
+
+    private int PickedCount => _pickedFullNames?.Count() ?? 0;
+
+    private string AddPickedLabel => PickedCount switch
+    {
+        0 => "Add",
+        1 => "Add 1 repository",
+        var n => $"Add {n} repositories",
+    };
+
+    private sealed record PickerItem(string FullName, string Label);
+
+    private IEnumerable<PickerItem> PickerItems => pageState.GitHubUserRepositories.Select(r =>
+    {
+        var tags = new List<string>();
+        if (r.IsPrivate) tags.Add("private");
+        if (r.IsFork) tags.Add("fork");
+        if (r.IsArchived) tags.Add("archived");
+        if (TrackedFullNames.Contains(r.FullName, StringComparer.OrdinalIgnoreCase)) tags.Add("tracked");
+        return new PickerItem(r.FullName, tags.Count == 0 ? r.FullName : $"{r.FullName} ({string.Join(", ", tags)})");
+    });
+
+    private async Task AddPickedRepository()
+    {
+        var wanted = new HashSet<string>(_pickedFullNames ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var picked = pageState.GitHubUserRepositories.Where(r => wanted.Contains(r.FullName)).ToList();
+        if (picked.Count == 0) return;
+        _selected = picked;
+        await AddSelectedRepositories();
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (PickOne)
+        {
+            // Picker mode: load the list and wait for the user to choose. An empty account gets
+            // an explanation instead of a silent close, since they asked for a list.
+            await LoadGitHubRepositories();
+            if (string.IsNullOrEmpty(pageState.ErrorMessage) && pageState.GitHubUserRepositories.Count == 0)
+            {
+                pageState.ErrorMessage = "No repositories were found on your GitHub account.";
+            }
+            return;
+        }
+
         // One-click import: fetch the GitHub repo list and immediately queue every repo for
         // adding. The modal is a progress view, not a picker — there is no list and nothing to
         // confirm.

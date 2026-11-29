@@ -54,11 +54,22 @@
                     }
                 </div>
 
-                <RadzenButton Text="@CtaText"
-                              Icon="@CtaIcon"
-                              ButtonStyle="ButtonStyle.Primary"
-                              class="onboarding-cta-pulse onboarding__cta"
-                              Click="@(() => OnClick.InvokeAsync())" />
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.75rem" Wrap="FlexWrap.Wrap"
+                             JustifyContent="JustifyContent.Center" AlignItems="AlignItems.Center">
+                    <RadzenButton Text="@CtaText"
+                                  Icon="@CtaIcon"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  class="onboarding-cta-pulse onboarding__cta"
+                                  Click="@(() => OnClick.InvokeAsync())" />
+                    @if (!string.IsNullOrWhiteSpace(SecondaryCtaText))
+                    {
+                        <RadzenButton Text="@SecondaryCtaText"
+                                      Icon="@SecondaryCtaIcon"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      Variant="Variant.Outlined"
+                                      Click="@(() => OnSecondaryClick.InvokeAsync())" />
+                    }
+                </RadzenStack>
             </RadzenStack>
         }
         else
@@ -108,6 +119,15 @@
 
     /// <summary>The onboarding variant's button click. Ignored by every other kind.</summary>
     [Parameter] public EventCallback OnClick { get; set; }
+
+    /// <summary>Optional second, quieter button beside the onboarding CTA. Hidden when empty.</summary>
+    [Parameter] public string? SecondaryCtaText { get; set; }
+
+    /// <summary>The secondary button's icon.</summary>
+    [Parameter] public string SecondaryCtaIcon { get; set; } = "add";
+
+    /// <summary>The secondary button's click.</summary>
+    [Parameter] public EventCallback OnSecondaryClick { get; set; }
 
     private bool IsOnboarding => Kind == EmptyStateKind.Onboarding;
 
