@@ -4,16 +4,14 @@ using Serilog;
 namespace PoRepoLineTracker.Api.Features.Similarity;
 
 /// <summary>
-/// <c>GET /api/repositories/similarity-text</c>: for every repository the caller tracks, the text
-/// the browser embeds for the "Similar repositories" card — name, GitHub description, the first
-/// 2 KB of the README and the newest snapshot's top file extensions.
+/// <c>GET /api/repositories/{repositoryId}/similar</c>: the caller's other repositories most like
+/// this one, by TF-IDF cosine over name, GitHub description, the first 2 KB of the README and the
+/// newest snapshot's top file extensions (<see cref="RepositorySimilarity"/>).
 ///
 /// <para><b>Per user, by construction.</b> It only ever reads the caller's own rows, with the
 /// caller's own GitHub token, and the GitHub answers are cached under the user's id, so a private
-/// README read with one user's token can never be served to another user tracking the same name.</para>
-///
-/// <para><b>One call for the whole portfolio</b> rather than one per repository: the card needs
-/// every text anyway, and N requests would be N table reads of the same rows.</para>
+/// README read with one user's token can never be served to another user tracking the same name.
+/// A repository id that is not among the caller's own answers 404.</para>
 /// </summary>
 internal static class SimilarityEndpoints
 {
@@ -26,9 +24,12 @@ internal static class SimilarityEndpoints
     private static readonly HybridCacheEntryOptions AboutCacheOptions =
         new() { Expiration = TimeSpan.FromHours(6), LocalCacheExpiration = TimeSpan.FromHours(6) };
 
+    internal sealed record RepositoryText(RepositoryId Id, string Owner, string Name, string Text);
+
     internal static void MapSimilarityEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/repositories/similarity-text", async (
+        endpoints.MapGet("/api/repositories/{repositoryId}/similar", async (
+            RepositoryId repositoryId,
             HttpContext ctx,
             IRepositoryDataService repositoryData,
             IUserService userService,
@@ -39,22 +40,41 @@ internal static class SimilarityEndpoints
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
 
-            return Results.Ok(await GetTextsAsync(userId, repositoryData, userService, gitHub, cache, cancellationToken));
+            var texts = await GetTextsAsync(userId, repositoryData, userService, gitHub, cache, cancellationToken);
+            var similar = Rank(texts, repositoryId);
+            return similar is null ? Results.NotFound($"Repository {repositoryId} not found.") : Results.Ok(similar);
         })
         .WithTags("Repositories")
         .RequireAuthorization()
-        .WithName("GetRepositorySimilarityText");
+        .WithName("GetSimilarRepositories");
     }
 
-    internal static async Task<List<RepositoryTextDto>> GetTextsAsync(
+    /// <summary>The target's nearest neighbours among <paramref name="texts"/>; null when the target is not one of them.</summary>
+    internal static List<SimilarRepositoryDto>? Rank(IReadOnlyList<RepositoryText> texts, RepositoryId target)
+    {
+        var index = texts.ToList().FindIndex(t => t.Id == target);
+        if (index < 0) return null;
+
+        var vectors = RepositorySimilarity.Vectorize([.. texts.Select(t => t.Text)]);
+        return RepositorySimilarity.TopMatches(vectors, index)
+            .Where(m => m.Score > 0)
+            .Select(m => new SimilarRepositoryDto
+            {
+                Id = texts[m.Index].Id,
+                Owner = texts[m.Index].Owner,
+                Name = texts[m.Index].Name,
+                Percent = Math.Round(Math.Clamp(m.Score, 0, 1) * 100, 1),
+            })
+            .ToList();
+    }
+
+    internal static async Task<List<RepositoryText>> GetTextsAsync(
         UserId userId, IRepositoryDataService repositoryData, IUserService userService, IGitHubService gitHub,
         HybridCache cache, CancellationToken cancellationToken)
     {
-        // ponytail: reads every commit row to find each newest snapshot, like Insights does; a
-        // "latest snapshot" query is the upgrade if portfolios grow large.
         var rows = await repositoryData.GetAllRepositoriesWithCommitsAsync(userId);
         var token = await userService.ResolveGitHubTokenAsync(userId);
-        var texts = new RepositoryTextDto[rows.Count];
+        var texts = new RepositoryText[rows.Count];
 
         await Parallel.ForEachAsync(Enumerable.Range(0, rows.Count),
             new ParallelOptions { MaxDegreeOfParallelism = MaxParallelGitHubCalls, CancellationToken = cancellationToken },
@@ -62,13 +82,8 @@ internal static class SimilarityEndpoints
             {
                 var (repository, commits) = rows[i];
                 var about = await GetAboutAsync(userId, repository, token, gitHub, cache, ct);
-                texts[i] = new RepositoryTextDto
-                {
-                    Id = repository.Id,
-                    Owner = repository.Owner,
-                    Name = repository.Name,
-                    Text = RepositorySimilarity.BuildText(repository.Name, about.Description, about.Readme, TopExtensionsOf(commits)),
-                };
+                texts[i] = new RepositoryText(repository.Id, repository.Owner, repository.Name,
+                    RepositorySimilarity.BuildText(repository.Name, about.Description, about.Readme, TopExtensionsOf(commits)));
             });
 
         return [.. texts];

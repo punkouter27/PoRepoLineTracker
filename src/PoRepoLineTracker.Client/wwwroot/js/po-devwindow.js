@@ -5,6 +5,8 @@
 // reads through window.opener: frame rate, errors, long tasks, navigations.
 (function () {
   if (window.__poStats) return;
+  // Local machines only (dev server, E2E publish). On the live site the first Tab must reach the page.
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
   var stats = window.__poStats = {
     startedAt: Date.now(), fps: 0, errors: [], longTasks: 0, navigations: 0,
     lastRoute: location.pathname

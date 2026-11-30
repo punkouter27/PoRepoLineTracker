@@ -23,32 +23,6 @@
 
 <div class="app-stack">
 
-    @* ─── Compact sticky bar ─────────────────────────────────────────────────────
-       Once the hero has scrolled away, the repository's name, size and state slide in at the top of the
-       well, so the key facts stay in view while you read the tabs. Pure CSS: a scroll-driven animation
-       on transform and opacity (po-motion rules: compositor only). Browsers without scroll timelines
-       never show it; the hero is still there at the top. Hidden from assistive tech: it repeats the h1. *@
-    @if (_repo is not null)
-    {
-        <div class="rd-sticky" aria-hidden="true">
-            <div class="rd-sticky__bar">
-                <span class="rd-sticky__name">@_repo.Owner/@_repo.Name</span>
-                @if (_repoLatestLines > 0)
-                {
-                    <span class="rd-sticky__fact"><strong>@_repoLatestLines.ToString("N0")</strong> lines</span>
-                }
-                @if (_repo.LastAnalyzedCommitDate.HasValue)
-                {
-                    <span class="rd-sticky__fact">last commit @ChartFormat.RelativeTime(_repo.LastAnalyzedCommitDate)</span>
-                }
-                @if (_isReanalyzing)
-                {
-                    <span class="rd-sticky__fact rd-sticky__fact--busy">re-analyzing…</span>
-                }
-            </div>
-        </div>
-    }
-
     @* ─── Hero ──────────────────────────────────────────────────────────────── *@
     <PageHero>
         <Heading>
@@ -189,10 +163,6 @@
             </RadzenCard>
         }
 
-        @* ─── File city: one tower per file. First under the hero so it is on screen when
-           Delete (in the hero) is pressed: the towers collapse as the repository goes. ─── *@
-        <FileCityCard @ref="_fileCity" RepositoryId="@RepositoryId" Days="@ChartDays" />
-
         @* ─── Line Count Chart ─────────────────────────────────────────────────── *@
         <ChartCard Title="Line Count History"
                    Description="@ChartDescription"
@@ -208,37 +178,38 @@
             </ChildContent>
         </ChartCard>
 
-        @* ─── Composition + Authorship + Health consolidated into RadzenTabs ─────── *@
-        <RadzenTabs RenderMode="TabRenderMode.Client" class="rd-tabs"
+        @* ─── Everything else, one tab at a time. Server render mode: only the open tab's cards
+           render (and call the API), so a page view costs one tab's requests, not all of them. ─── *@
+        <RadzenTabs RenderMode="TabRenderMode.Server" class="rd-tabs"
                     SelectedIndex="@TabIndex" SelectedIndexChanged="@OnTabChanged">
             <Tabs>
-                <RadzenTabsItem Text="Activity & Authorship" Icon="group">
+                <RadzenTabsItem Text="Activity" Icon="group">
                     <div class="app-dashboard app-dashboard--panels">
                         <ContributorChart RepositoryId="@RepositoryId" Days="@ChartDays" />
                         <CommitActivityHeatmap RepositoryId="@RepositoryId" Days="@ChartDays" />
                         <PullRequestMetricsCard RepositoryId="@RepositoryId" />
                     </div>
                 </RadzenTabsItem>
-                <RadzenTabsItem Text="Composition" Icon="donut_large">
-                    <ExtensionBreakdownCard Extensions="@_extensions" />
-                </RadzenTabsItem>
-                <RadzenTabsItem Text="Code Health" Icon="health_and_safety">
+                <RadzenTabsItem Text="Code" Icon="health_and_safety">
                     <div class="app-dashboard app-dashboard--panels">
                         <CodeHealthCard RepositoryId="@RepositoryId" />
                         <CodeHealthTrendCard RepositoryId="@RepositoryId" />
+                        <ExtensionBreakdownCard Extensions="@_extensions" />
                     </div>
                 </RadzenTabsItem>
                 <RadzenTabsItem Text="Hotspots" Icon="local_fire_department">
                     <HotspotTreemap RepositoryId="@RepositoryId" Owner="@_repo.Owner" Name="@_repo.Name" Days="@ChartDays" />
                 </RadzenTabsItem>
-                <RadzenTabsItem Text="Coupling" Icon="hub">
-                    <ChangeCouplingCard RepositoryId="@RepositoryId" />
+                <RadzenTabsItem Text="Explore" Icon="explore">
+                    <div class="app-stack">
+                        @* One tower per file; on Delete, while this tab is open, the towers collapse as the repository goes. *@
+                        <FileCityCard @ref="_fileCity" RepositoryId="@RepositoryId" Days="@ChartDays" />
+                        <ChangeCouplingCard RepositoryId="@RepositoryId" />
+                        <SimilarRepositoriesCard RepositoryId="@RepositoryId" />
+                    </div>
                 </RadzenTabsItem>
             </Tabs>
         </RadzenTabs>
-
-        @* ─── Similar repositories (in-browser embeddings; loads only once scrolled into view) ─── *@
-        <SimilarRepositoriesCard RepositoryId="@RepositoryId" />
     }
 </div>
 

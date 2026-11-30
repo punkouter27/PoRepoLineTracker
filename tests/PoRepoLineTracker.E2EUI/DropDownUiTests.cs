@@ -55,7 +55,7 @@ public sealed class DropDownUiTests
         (await page.Locator("[data-testid=insights-scope] .rz-dropdown-label").InnerTextAsync()).Should().Be("Code health");
 
         await ChooseAsync(page, "insights-scope", "All time");
-        await page.WaitForURLAsync("**/insights/all", new PageWaitForURLOptions { Timeout = 15000 });
+        await page.WaitForURLAsync("**/insights", new PageWaitForURLOptions { Timeout = 15000 });
         (await page.Locator("[data-testid=insights-scope] .rz-dropdown-label").InnerTextAsync()).Should().Be("All time");
     }
 

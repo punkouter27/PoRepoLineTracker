@@ -7,13 +7,13 @@
 // loading) leaves the page exactly as it was. Callers need to know none of the switches:
 //   - sound plays only when the Settings switch stored localStorage 'sound' = 'on' (index.html);
 //   - motion (particles, tilt, animated filters) never starts under prefers-reduced-motion;
-//   - localStorage 'fx' = 'off' (the Settings "Visual effects" switch, with 'backdrop') turns the visual half off.
+//   - the visual half is off unless localStorage 'fx' = 'on' (the Settings "Visual effects" switch, with 'backdrop').
 (function () {
     'use strict';
 
     var noop = function () { };
     var visuals = !prefersReducedMotion(); // index.html's boot script, which runs before this deferred file
-    try { if (localStorage.getItem('porepolinetracker:fx') === 'off') visuals = false; } catch (e) { }
+    try { if (localStorage.getItem('porepolinetracker:fx') !== 'on') visuals = false; } catch (e) { visuals = false; }
 
     function split(list) {
         return (list || '').split(',').filter(function (s) { return s; });

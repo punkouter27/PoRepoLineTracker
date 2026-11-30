@@ -12,8 +12,8 @@
 <div class="coupling">
     <ChartCard Title="Change coupling"
                Description="Files that change in the same commits; closer and thicker means more often"
-               IsLoading="@_loading"
-               ErrorMessage="@_error"
+               IsLoading="@_load.IsLoading"
+               ErrorMessage="@_load.Error"
                OnRetry="@LoadAsync"
                IsEmpty="@(_data is null || _data.Nodes.Count == 0)"
                EmptyIcon="hub"
@@ -89,8 +89,7 @@
     private const int Slots = 8;
 
     private CoChangeGraphDto? _data;
-    private bool _loading = true;
-    private string? _error;
+    private readonly CardLoad _load = new();
     private RepositoryId? _loadedFor;
 
     private ElementReference _canvas;
@@ -123,27 +122,12 @@
     private async Task LoadAsync()
     {
         _loadedFor = RepositoryId;
-        _loading = true;
-        _error = null;
         await UnmountAsync();
-        try
+        await _load.RunAsync(async () =>
         {
             _data = await Api.GetCoChangeGraphAsync(RepositoryId);
             Prepare();
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            _data = null;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Change coupling unavailable for {RepositoryId}", RepositoryId);
-            _error = $"Could not load change coupling: {ex.Message}";
-        }
-        finally
-        {
-            _loading = false;
-        }
+        }, "Could not load change coupling", Logger, onNotFound: () => _data = null);
     }
 
     private void Prepare()

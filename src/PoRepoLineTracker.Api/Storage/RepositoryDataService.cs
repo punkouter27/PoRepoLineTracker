@@ -1,5 +1,6 @@
 using Azure;
 using Azure.Data.Tables;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using System.IO;
@@ -12,13 +13,30 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
     private readonly TableClient _commitLineCountTableClient;
     private readonly ILogger<RepositoryDataService> _logger;
 
+    /// <summary>
+    /// The commit list of each repository, shared by the detail page's cards (each used to read
+    /// the whole partition again). Cleared by every write below. HybridCache hands each caller a
+    /// fresh copy (the type is mutable), so a handler that changes its list cannot change the
+    /// cache. Null in storage tests that build the service directly: they always read the table.
+    /// </summary>
+    private readonly HybridCache? _cache;
+
+    private static readonly HybridCacheEntryOptions CommitsCacheOptions =
+        new() { Expiration = TimeSpan.FromMinutes(10), LocalCacheExpiration = TimeSpan.FromMinutes(10) };
+
+    private static string CommitsKey(RepositoryId repositoryId) => $"commits:{repositoryId}";
+
+    private ValueTask ForgetCommitsAsync(RepositoryId repositoryId) =>
+        _cache?.RemoveAsync(CommitsKey(repositoryId)) ?? ValueTask.CompletedTask;
+
     // SemaphoreSlim(1,1) prevents concurrent background tasks from double-initializing tables
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private volatile bool _tablesInitialized;
 
-    public RepositoryDataService(TableServiceClient tableServiceClient, IConfiguration configuration, ILogger<RepositoryDataService> logger)
+    public RepositoryDataService(TableServiceClient tableServiceClient, IConfiguration configuration, ILogger<RepositoryDataService> logger, HybridCache? cache = null)
     {
         _logger = logger;
+        _cache = cache;
         var repositoryTableName = configuration[ConfigKeys.AzureTableStorage.RepositoryTableName] ?? "PoRepoLineTrackerRepositories";
         var commitLineCountTableName = configuration[ConfigKeys.AzureTableStorage.CommitLineCountTableName] ?? "PoRepoLineTrackerCommitLineCounts";
 
@@ -172,9 +190,17 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         // No per-commit log lines here: two Information entries per commit, per analysis, was
         // thousands of lines for one repository. The handler logs each processed commit once.
         await _commitLineCountTableClient.UpsertEntityAsync(entity, TableUpdateMode.Replace);
+        await ForgetCommitsAsync(commitLineCount.RepositoryId);
     }
 
-    public async Task<IEnumerable<CommitLineCount>> GetCommitLineCountsByRepositoryIdAsync(RepositoryId repositoryId)
+    public async Task<IEnumerable<CommitLineCount>> GetCommitLineCountsByRepositoryIdAsync(RepositoryId repositoryId) =>
+        _cache is null
+            ? await ReadCommitLineCountsAsync(repositoryId)
+            : await _cache.GetOrCreateAsync(CommitsKey(repositoryId), (Service: this, RepositoryId: repositoryId),
+                static async (state, _) => await state.Service.ReadCommitLineCountsAsync(state.RepositoryId),
+                CommitsCacheOptions);
+
+    private async Task<List<CommitLineCount>> ReadCommitLineCountsAsync(RepositoryId repositoryId)
     {
         await EnsureTablesExistAsync();
         _logger.LogInformation("Getting commit line counts for repository {RepositoryId} from Table Storage.", repositoryId);
@@ -237,6 +263,7 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         {
             _logger.LogInformation("No commit line counts found to delete for repository {RepositoryId}.", repositoryId);
         }
+        await ForgetCommitsAsync(repositoryId);
     }
 
     // ── Import marks ─────────────────────────────────────────────────────────────────────────
@@ -272,12 +299,14 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
                 // Not marked: already the state asked for.
             }
         }
+        await ForgetCommitsAsync(repositoryId);
     }
 
     private async Task DeleteImportMarksAsync(RepositoryId repositoryId)
     {
         foreach (var sha in await GetImportMarksAsync(repositoryId))
             await _commitLineCountTableClient.DeleteEntityAsync(ImportPartition(repositoryId), sha, ETag.All);
+        await ForgetCommitsAsync(repositoryId);
     }
 
     public async Task DeleteRepositoryAsync(RepositoryId repositoryId)

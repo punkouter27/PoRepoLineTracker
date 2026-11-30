@@ -85,6 +85,34 @@
   --rz-body-background-color: var(--po-bg);
   --rz-base-background-color: var(--po-surface);
   --rz-text-color: var(--po-text);
+
+  /* Fills that carry a white label in both themes, so they stay dark in both. */
+  --po-info-fill: #0e7490;
+  --po-danger-fill: #b32121;
+
+  /* The Year in Review hero banner (white text on it in both themes). */
+  --po-hero-gradient: linear-gradient(135deg, #4c1d95 0%, #6750a4 55%, #c02d76 100%);
+
+  /* Contribution calendar heat, no activity (0) to most (4). */
+  --po-heat-0: #ebedf0;
+  --po-heat-1: #9be9a8;
+  --po-heat-2: #40c463;
+  --po-heat-3: #30a14e;
+  --po-heat-4: #216e39;
+
+  /* Chart series: categorical, so they stay their own hues (one accent is for UI, not for data). */
+  --series-0: #5b3df5;
+  --series-1: #d46ae8;
+  --series-2: #ff7a59;
+  --series-3: #ffb84d;
+  --series-4: #f95d9b;
+  --series-5: #34c3b3;
+  --series-6: #5aa9ff;
+  --series-7: #9b7bff;
+  --series-8: #8bc34a;
+  --series-9: #ffd54f;
+  --series-10: #ec407a;
+  --series-11: #26a69a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -108,6 +136,11 @@
     --po-warning-soft: #3a2c10;
     --po-danger-soft: #3d1a1c;
     --po-info-soft: #172a47;
+    --po-heat-0: #161b22;
+    --po-heat-1: #0e4429;
+    --po-heat-2: #006d32;
+    --po-heat-3: #26a641;
+    --po-heat-4: #39d353;
     --po-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 30%);
   }
 }

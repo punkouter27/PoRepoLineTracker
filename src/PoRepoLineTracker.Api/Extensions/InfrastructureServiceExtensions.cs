@@ -125,6 +125,9 @@ public static class InfrastructureServiceExtensions
         // loads must produce one upstream call, not N.
         services.AddHybridCache(options =>
         {
+            // The default 1 MB would skip caching the commit list of any large repository
+            // (RepositoryDataService), which is the entry that saves the most Table Storage reads.
+            options.MaximumPayloadBytes = 32 * 1024 * 1024;
             options.DefaultEntryOptions = new Microsoft.Extensions.Caching.Hybrid.HybridCacheEntryOptions
             {
                 Expiration = TimeSpan.FromMinutes(5),

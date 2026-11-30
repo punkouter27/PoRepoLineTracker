@@ -1,6 +1,8 @@
 using Radzen;
 
-namespace PoRepoLineTracker.Client.Layout;
+using PoRepoLineTracker.Client.Layout;
+
+namespace PoRepoLineTracker.Client.Services;
 
 /// <summary>
 /// Opens the quick switcher (Ctrl/Cmd+K, or the header's search button): one dialog that jumps to any tracked

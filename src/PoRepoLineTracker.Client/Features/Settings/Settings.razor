@@ -4,6 +4,7 @@
 @inject Radzen.DialogService DialogService
 @inject ILogger<Settings> Logger
 @inject UserPreferencesClient PreferencesClient
+@inject RepositoryCommandClient Commands
 @inject IJSRuntime JS
 @using Microsoft.AspNetCore.Authorization
 @using PoRepoLineTracker.Shared.Domain
@@ -149,7 +150,7 @@
                             <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">Count brace-only lines as code</RadzenText>
                             <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0 rz-color-base-600">
                                 Lines holding only <code>{</code>, <code>}</code> or <code>});</code> are about one line in six of C# and C++, and Python has none.
-                                Switch off to compare languages like for like. Re-analyze repositories after saving.
+                                Switch off to compare languages like for like. Saving re-analyzes your repositories.
                             </RadzenText>
                         </RadzenStack>
                     </RadzenStack>
@@ -222,7 +223,7 @@
     };
 
     private bool _soundOn;
-    private bool _effectsOn = true;
+    private bool _effectsOn;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -435,11 +436,15 @@
             }
 
             isSaving = true;
+            // Everything on this card changes what is counted, so a save re-runs the analyses
+            // rather than leaving the user to remember to.
+            var countingChanged = hasChanges;
             preferences = await PreferencesClient.SaveAsync(updatedPrefs);
             originalExtensionItems = extensionItems.Select(e => new ExtensionItem { Extension = e.Extension, Category = e.Category }).ToList();
             clearGlobs = false;
             hasChanges = false;
-            NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Success, Summary = "Saved", Detail = "Preferences saved. Re-analyze repositories if you changed extensions or brace counting.", Duration = 4000 });
+            if (!countingChanged || !await Commands.QueueReanalysisOfAllAsync())
+                NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Success, Summary = "Saved", Detail = "Preferences saved.", Duration = 4000 });
         }
         catch (Exception ex)
         {

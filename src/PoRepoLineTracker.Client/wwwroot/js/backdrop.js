@@ -8,7 +8,7 @@
 // aurora shader is the same in both. If adapter, device or pipeline creation fails, the WebGL2
 // path starts instead, on a fresh canvas. localStorage 'backdrop-gpu' = 'off' forces WebGL2.
 //
-// ON by default; the Settings "Visual effects" switch turns it off. localStorage 'backdrop' = 'off'
+// OFF by default; the Settings "Visual effects" switch turns it on. localStorage 'backdrop' = 'on'
 // — set by hand in devtools — is the only way to disable it. Under prefers-reduced-motion it is
 // one still frame, redrawn only when the theme, the size or the mood changes, and no shockwave.
 // Without WebGL2 it does not start — the app's ordinary CSS background stays exactly as it is,
@@ -464,7 +464,7 @@
         });
     }
 
-    var off = false;
-    try { off = localStorage.getItem('porepolinetracker:backdrop') === 'off'; } catch (e) { }
+    var off = true;
+    try { off = localStorage.getItem('porepolinetracker:backdrop') !== 'on'; } catch (e) { }
     if (!off) start();
 })();

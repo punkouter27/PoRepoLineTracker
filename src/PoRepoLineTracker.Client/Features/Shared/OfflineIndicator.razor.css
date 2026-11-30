@@ -4,9 +4,9 @@
     gap: 0.35rem;
     padding: 0.2rem 0.6rem;
     border-radius: 9999px;
-    background-color: var(--rz-warning-lighter, #fff3cd);
-    color: var(--rz-warning-darker, #856404);
-    border: 1px solid var(--rz-warning-light, #ffeeba);
+    background-color: var(--po-warning-soft);
+    color: var(--po-text);
+    border: 1px solid var(--po-warning);
     font-size: 0.75rem;
     font-weight: 500;
     margin-right: 0.5rem;

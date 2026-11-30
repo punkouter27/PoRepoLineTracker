@@ -7,9 +7,6 @@ name: Build & Deploy
 #
 # Repo variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (GitHub OIDC sign-in),
 #                 AZURE_WEBAPP_NAME, AZURE_RESOURCE_GROUP (what is deployed, where).
-# Optional hooks: scripts/ci-package.ps1 -PublishDir   adds files to the package
-#                 scripts/pre-deploy.ps1 -BaseUrl      prepares the live site before deploy
-#                 (hooks get $env:APP, $env:RG and $env:BASE_URL)
 # Layout it relies on: one *.slnx at the root, global.json, src/*.Api/*.csproj, tests/*.Unit/*.csproj,
 # tests/*.Integration/*.csproj.
 
@@ -38,9 +35,7 @@ jobs:
     environment:
       name: production
       url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
-    env:   # the hooks read these
-      APP: ${{ vars.AZURE_WEBAPP_NAME }}
-      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+    env:
       BASE_URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
     steps:
       - uses: actions/checkout@v7
@@ -72,21 +67,11 @@ jobs:
       - name: Publish
         run: dotnet publish src/*.Api/*.csproj -c Release --no-build -o publish
 
-      - name: Package extras (scripts/ci-package.ps1)
-        if: hashFiles('scripts/ci-package.ps1') != ''
-        shell: pwsh
-        run: ./scripts/ci-package.ps1 -PublishDir publish
-
       - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Prepare the live site (scripts/pre-deploy.ps1)
-        if: hashFiles('scripts/pre-deploy.ps1') != ''
-        shell: pwsh
-        run: ./scripts/pre-deploy.ps1 -BaseUrl "$env:BASE_URL"
 
       - uses: azure/webapps-deploy@v3
         with:

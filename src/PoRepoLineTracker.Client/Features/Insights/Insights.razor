@@ -16,7 +16,7 @@
 
 <PageTitle>Insights @(_health ? "· Code health" : _allTime ? "· All time" : _data?.Year.ToString()) · PoRepoLineTracker</PageTitle>
 
-@* Insights: "All time" by default (/insights, /insights/all); the same picker offers each year
+@* Insights: "All time" by default (/insights; /insights/all is kept for old links); the same picker offers each year
    (/insights/{year}) and "Code health" (/insights/health, CodeHealthDashboard). They
    used to be three pages (Year in Review, All Time Insights, Code Health), each with its own hero.
 
@@ -451,7 +451,8 @@
     private string? CurrentScopeLabel => _health ? HealthLabel : _allTime ? AllTimeLabel : _data?.Year.ToString(CultureInfo.InvariantCulture);
 
     private void OnScopeChanged(string? label) =>
-        Navigation.NavigateTo($"{AppRoutes.Insights}/{label switch { AllTimeLabel => "all", HealthLabel => "health", _ => label }}"); // a year, "all" or "health"
+        // All time is the page's default, so it is plain /insights (/insights/all still answers, for old links).
+        Navigation.NavigateTo(label switch { AllTimeLabel => AppRoutes.Insights, HealthLabel => $"{AppRoutes.Insights}/health", _ => $"{AppRoutes.Insights}/{label}" });
 
     private async Task DownloadCardAsync()
     {

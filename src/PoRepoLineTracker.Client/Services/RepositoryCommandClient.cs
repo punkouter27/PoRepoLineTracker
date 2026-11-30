@@ -68,6 +68,14 @@ public sealed class RepositoryCommandClient(
             failureVerb: "start re-analysis",
             context: repositoryId.ToString());
 
+    /// <summary>Every tracked repository, after Settings changed what counts as a line.</summary>
+    public Task<bool> QueueReanalysisOfAllAsync() =>
+        SendAsync(() => http.PostAsync("/api/repositories/reanalyze-all", content: null),
+            successSummary: "Saved and re-analyzing",
+            successDetail: "Your repositories are being re-analyzed with the new counting rules. The Repositories page shows the progress.",
+            failureVerb: "start re-analysis",
+            context: "all");
+
     /// <summary>
     /// The one copy of call-branch-notify-log.
     ///

@@ -46,8 +46,10 @@ public class SecurityHeadersMiddleware
         //
         // script-src used to be "'self' 'unsafe-inline' 'unsafe-eval' https:" — any script from
         // any HTTPS host, plus eval, which is no XSS protection at all. Blazor WASM needs only
-        // 'wasm-unsafe-eval' (compile WebAssembly, not eval strings). 'unsafe-inline' stays for
-        // the boot scripts in index.html; ponytail: move those to a .js file and drop it.
+        // 'wasm-unsafe-eval' (compile WebAssembly, not eval strings). 'unsafe-inline' stays only
+        // because Radzen renders inline event-handler attributes (e.g. onfocus="Radzen.blur(this,
+        // event)"); the app's own pages have no inline script (index.html's helpers are js/boot.js).
+        // Dropping it was tried 2026-11-30 and broke Radzen inputs (E2EUI CSP errors).
         // Development keeps the loose form: the debugger/hot-reload use eval and the Scalar API
         // reference loads from a CDN.
         var scriptSrc = _isDevelopment
@@ -62,21 +64,11 @@ public class SecurityHeadersMiddleware
                                                  // 'self' as covering a same-origin ws/wss upgrade, but that was clarified
                                                  // late and engines disagreed for years — an omitted scheme here fails as a
                                                  // silently blocked connection, so it is named rather than assumed.
-                                                 // Hugging Face: the "Similar repositories" worker downloads the embedding
-                                                 // model (~23 MB) straight from the Hub, not through this F1 plan's egress
-                                                 // budget. huggingface.co answers with redirects to its CDN/Xet hosts
-                                                 // (us.aws.cdn.hf.co, cas-bridge.xethub.hf.co, cdn-lfs*.hf.co /
-                                                 // .huggingface.co), and connect-src is checked on every hop. fetch only:
-                                                 // no script from these hosts can run.
-                        "connect-src 'self' wss: https://huggingface.co https://*.huggingface.co https://*.hf.co; " +
+                        "connect-src 'self' wss:; " +
                         // Both named rather than left to fall back, for the same reason wss: is.
                         // worker-src falls back through child-src to script-src, and manifest-src
-                        // falls back to default-src — so the app is installable today by accident
-                        // of those chains rather than by intent. Tightening script-src later (the
-                        // obvious next hardening step, since it currently allows https: wholesale)
-                        // would silently take the service worker with it, and a blocked worker
-                        // fails as "the install button never appears", which is close to
-                        // undiagnosable.
+                        // falls back to default-src; a blocked service worker fails as "the install
+                        // button never appears", which is close to undiagnosable.
                         "worker-src 'self'; " +
                         "manifest-src 'self'; " +
                         "frame-ancestors 'none'; " +

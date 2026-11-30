@@ -61,13 +61,13 @@
 /* Modifiers callers may pass via [Parameter DeltaClass]. Kept minimal: only the two semantic
    directions are needed. Anything richer should be a separate tile, not a colour on this one. */
 ::deep .kpi__delta--pos {
-    color: var(--status-pos, #2e7d32) !important;
+    color: var(--status-pos) !important;
 }
 
 ::deep .kpi__delta--neg {
-    color: var(--status-neg, #c62828) !important;
+    color: var(--status-neg) !important;
 }
 /* Not bad, not done: e.g. some repositories still waiting for their first analysis. */
 ::deep .kpi__delta--warn {
-    color: var(--status-warn, #b26a00) !important;
+    color: var(--status-warn) !important;
 }

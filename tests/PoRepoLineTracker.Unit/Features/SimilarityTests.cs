@@ -11,8 +11,8 @@ using PoRepoLineTracker.Api.Features.Similarity;
 namespace PoRepoLineTracker.Unit;
 
 /// <summary>
-/// "Similar repositories": the GitHub description/README read, the per-user text endpoint, and the
-/// shared ranking the client runs over the browser's vectors.
+/// "Similar repositories": the GitHub description/README read, the per-user texts, and the
+/// server-side TF-IDF ranking.
 /// </summary>
 public sealed class SimilarityTests
 {
@@ -138,7 +138,7 @@ public sealed class SimilarityTests
     // ─── CSP ──────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Csp_LetsTheWorkerFetchTheModelFromHuggingFace_AndNothingElseNew()
+    public async Task Csp_InProduction_ConnectsOnlyToThisSite()
     {
         var env = Substitute.For<Microsoft.Extensions.Hosting.IHostEnvironment>();
         env.EnvironmentName.Returns("Production");
@@ -148,9 +148,9 @@ public sealed class SimilarityTests
 
         await middleware.InvokeAsync(ctx);
 
-        var connectSrc = ctx.Response.Headers.ContentSecurityPolicy.ToString().Split(';')
-            .Select(d => d.Trim()).Single(d => d.StartsWith("connect-src ", StringComparison.Ordinal));
-        connectSrc.Should().Be("connect-src 'self' wss: https://huggingface.co https://*.huggingface.co https://*.hf.co");
+        var directives = ctx.Response.Headers.ContentSecurityPolicy.ToString().Split(';').Select(d => d.Trim()).ToList();
+        directives.Should().Contain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+        directives.Should().Contain("connect-src 'self' wss:");
     }
 
     // ─── RepositorySimilarity ────────────────────────────────────────────────────────────────
@@ -184,12 +184,44 @@ public sealed class SimilarityTests
     }
 
     [Fact]
-    public void ParseVectors_ReadsTheWorkersWireFormat()
+    public void Tokenize_LowersSplitsCamelCase_AndDropsStopWordsAndSingleLetters()
     {
-        var vectors = RepositorySimilarity.ParseVectors("0.5,-1e-3;2,3");
-        vectors.Should().HaveCount(2);
-        vectors[0].Should().Equal(0.5f, -0.001f);
-        vectors[1].Should().Equal(2f, 3f);
-        RepositorySimilarity.ParseVectors("").Should().BeEmpty();
+        RepositorySimilarity.Tokenize("The LineTracker for C# x2 and a README")
+            .Should().Equal("line", "tracker", "x2");
+    }
+
+    [Fact]
+    public void Vectorize_RanksTheRepositorySharingRareWords_AboveOneSharingOnlyCommonWords()
+    {
+        string[] texts =
+        [
+            "unity game physics engine tools",          // target
+            "unity game physics engine editor",         // shares the rare words
+            "tools tools tools web api",                // shares only "tools"
+            "web api server tools",
+        ];
+
+        var top = RepositorySimilarity.TopMatches(RepositorySimilarity.Vectorize(texts), 0);
+
+        top[0].Index.Should().Be(1);
+        top[0].Score.Should().BeGreaterThan(top[1].Score);
+    }
+
+    [Fact]
+    public void Rank_ListsOtherRepositoriesWithSomethingInCommon_AndIsNullForAnUnknownTarget()
+    {
+        var ids = Enumerable.Range(0, 3).Select(_ => RepositoryId.New()).ToArray();
+        SimilarityEndpoints.RepositoryText[] texts =
+        [
+            new(ids[0], "o", "a", "blazor charts dashboard"),
+            new(ids[1], "o", "b", "blazor charts portfolio"),
+            new(ids[2], "o", "c", "kernel driver"),
+        ];
+
+        var similar = SimilarityEndpoints.Rank(texts, ids[0])!;
+
+        similar.Select(s => s.Id).Should().Equal(ids[1]);
+        similar[0].Percent.Should().BeInRange(1, 100);
+        SimilarityEndpoints.Rank(texts, RepositoryId.New()).Should().BeNull();
     }
 }

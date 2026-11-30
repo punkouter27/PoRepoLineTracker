@@ -269,7 +269,10 @@ const NONE = { focus: () => { }, replay: () => { }, dispose: () => { } };
 // the year starts on, which sets each day's row.
 export function mount(canvas, daily, year) {
     if (!canvas) return NONE;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // A still picture under reduced motion, and while Settings > Visual effects is off (the default).
+    let effectsOff = true;
+    try { effectsOff = localStorage.getItem('porepolinetracker:fx') !== 'on'; } catch (e) { }
+    const still = effectsOff || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true });
     if (!gl) return NONE;
 

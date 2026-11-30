@@ -95,9 +95,7 @@ public sealed class ChartAndShellUiTests
 
         var tabTitles = await desktopPage.EvaluateAsync<string[]>(
             "() => [...document.querySelectorAll('.rz-tabview-title')].map(t => t.textContent.trim())");
-        tabTitles.Should().Contain("Activity & Authorship");
-        tabTitles.Should().Contain("Composition");
-        tabTitles.Should().Contain("Code Health");
+        tabTitles.Should().Equal("Activity", "Code", "Hotspots", "Explore");
 
         await desktopPage.WaitForSelectorAsync(".rz-chart svg", new PageWaitForSelectorOptions { Timeout = 25000 });
 

@@ -58,7 +58,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<TooltipService>();
 // The repository grid's row menu (overflow button and right-click).
 builder.Services.AddScoped<ContextMenuService>();
-builder.Services.AddScoped<PoRepoLineTracker.Client.Layout.QuickSwitcherService>();
+builder.Services.AddScoped<PoRepoLineTracker.Client.Services.QuickSwitcherService>();
 
 await builder.Build().RunAsync();
 

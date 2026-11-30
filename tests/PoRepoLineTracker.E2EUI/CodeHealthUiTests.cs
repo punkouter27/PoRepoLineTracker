@@ -36,7 +36,7 @@ public sealed class CodeHealthUiTests
         await page.WaitForURLAsync("**/repositories/**", new PageWaitForURLOptions { Timeout = 20000 });
 
         // The card lives in the third tab; a hidden panel never satisfies a visibility wait.
-        await page.Locator(".rz-tabview-nav li", new PageLocatorOptions { HasText = "Code Health" }).ClickAsync();
+        await page.Locator(".rz-tabview-nav li", new PageLocatorOptions { HasText = "Code" }).ClickAsync();
         await page.WaitForSelectorAsync(".health", new PageWaitForSelectorOptions { Timeout = 25000 });
         return page;
     }

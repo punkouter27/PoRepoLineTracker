@@ -11,8 +11,8 @@
 <div class="hotspots">
     <ChartCard Title="Hotspots"
                Description="@Description"
-               IsLoading="@_loading"
-               ErrorMessage="@_error"
+               IsLoading="@_load.IsLoading"
+               ErrorMessage="@_load.Error"
                OnRetry="@LoadAsync"
                IsEmpty="@(_data is null || _data.Files.Count == 0)"
                EmptyIcon="local_fire_department"
@@ -90,8 +90,7 @@
 
     private HotspotsDto? _data;
     private List<Tile> _tiles = [];
-    private bool _loading = true;
-    private string? _error;
+    private readonly CardLoad _load = new();
     private int _loadedDays = -1;
 
     private string Description => $"Large files changed most often in the last {Days} days";
@@ -109,28 +108,11 @@
     private async Task LoadAsync()
     {
         _loadedDays = Days;
-        _loading = true;
-        _error = null;
-        try
+        await _load.RunAsync(async () =>
         {
             _data = await Api.GetHotspotsAsync(RepositoryId, Days);
             _tiles = _data is null ? [] : Layout(_data.Files.Select(f => (double)f.CodeLines).ToList(), Width, Height);
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            // Never analysed: the empty state, not an error with a Retry that cannot help.
-            _data = null;
-            _tiles = [];
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Hotspots unavailable for {RepositoryId}", RepositoryId);
-            _error = $"Could not load hotspots: {ex.Message}";
-        }
-        finally
-        {
-            _loading = false;
-        }
+        }, "Could not load hotspots", Logger, onNotFound: () => (_data, _tiles) = (null, []));
     }
 
     private int MaxCommits => _data?.Files.Count > 0 ? _data.Files.Max(f => f.Commits) : 1;

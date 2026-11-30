@@ -41,7 +41,7 @@ public static class AppRoutes
     /// The repository detail page's tabs, in render order. The page validates <c>?tab=</c> against
     /// this list, so a link that names a tab and the page that renders it agree by construction.
     /// </summary>
-    public static readonly string[] RepositoryTabs = ["activity", "composition", "health", "hotspots", "coupling"];
+    public static readonly string[] RepositoryTabs = ["activity", "code", "hotspots", "explore"];
 
     /// <summary>The detail page of one repository.</summary>
     public static string ForRepository(RepositoryId id) => $"/repositories/{id.Value}";

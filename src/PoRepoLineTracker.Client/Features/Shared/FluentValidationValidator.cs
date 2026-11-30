@@ -3,7 +3,7 @@ using FluentValidation.Results;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 
-namespace PoRepoLineTracker.Client.Layout;
+namespace PoRepoLineTracker.Client.Features.Shared;
 
 /// <summary>
 /// Wires a FluentValidation <see cref="IValidator{T}"/> into Blazor's

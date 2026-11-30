@@ -11,3 +11,9 @@ public class BulkAddResult
     public List<GitHubRepository> Added { get; init; } = [];
     public List<GitHubRepository> AlreadyTracked { get; init; } = [];
 }
+
+/// <summary>Returned by <c>POST /api/repositories/reanalyze-all</c>: how many repositories were queued.</summary>
+public sealed class ReanalyzeAllResult
+{
+    public int Queued { get; init; }
+}

@@ -4,8 +4,8 @@
 
 <ChartCard Title="Top Contributors"
            Description="Source code contributions by author"
-           IsLoading="@_isLoading"
-           ErrorMessage="@_chartError"
+           IsLoading="@_load.IsLoading"
+           ErrorMessage="@_load.Error"
            OnRetry="@LoadContributorStats"
            IsEmpty="@(_contributors is null || !_contributors.Any())"
            EmptyIcon="people"
@@ -152,9 +152,8 @@
     [Inject] ILogger<ContributorChart> Logger { get; set; } = null!;
 
     private List<ContributorStatsDto>? _contributors;
-    private bool _isLoading = false;
     private bool _stacked = false;
-    private string _chartError = string.Empty;
+    private readonly CardLoad _load = new();
 
     /// <summary>Window in days, owned by the page so every chart on it agrees.</summary>
     [Parameter] public int Days { get; set; } = ChartFormat.DefaultRangeDays;
@@ -193,30 +192,8 @@
     private async Task LoadContributorStats()
     {
         if (_disposed) return;
-
-        _isLoading = true;
-        _chartError = string.Empty;
-        StateHasChanged();
-
-        try
-        {
-            _contributors = await Api.GetContributorsAsync(RepositoryId, Days, topN: 10);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Error loading contributor stats for repository {RepositoryId}", RepositoryId);
-            _chartError = $"Error loading contributor data: {ex.Message}";
-        }
-        finally
-        {
-            // Guarded rather than an early `return`: control cannot leave a finally block
-            // (CS0157). Same intent — do not touch component state after disposal.
-            if (!_disposed)
-            {
-                _isLoading = false;
-                StateHasChanged();
-            }
-        }
+        await _load.RunAsync(async () => _contributors = await Api.GetContributorsAsync(RepositoryId, Days, topN: 10),
+            "Could not load contributor data", Logger);
     }
 
     private void OnStackedChanged(bool stacked)

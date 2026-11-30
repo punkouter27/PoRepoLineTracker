@@ -209,6 +209,25 @@ internal static class RepositoryEndpoints
         .RequireRateLimiting(RateLimitPolicies.Analysis)
         .WithName("AddMultipleRepositories");
 
+        // Every repository of the caller, after Settings changed what counts as a line. Ones already
+        // queued or running are left alone (counted as skipped), not reported as a failure.
+        repos.MapPost("/reanalyze-all", async (HttpContext ctx, AnalysisQueue queue, IRepositoryDataService repoDataService) =>
+        {
+            if (!ctx.User.TryGetUserId(out var userId))
+                return Results.Unauthorized();
+
+            var queued = 0;
+            foreach (var repository in await repoDataService.GetAllRepositoriesAsync(userId))
+            {
+                if (await queue.EnqueueReanalysisAsync(repository, repoDataService)) queued++;
+            }
+
+            Log.Information("Re-analysis of all repositories queued ({Queued}) by user {UserId}", queued, userId);
+            return Results.Accepted(value: new ReanalyzeAllResult { Queued = queued });
+        })
+        .RequireRateLimiting(RateLimitPolicies.Analysis)
+        .WithName("ReanalyzeAllRepositories");
+
         repos.MapPost("/{repositoryId}/reanalyze", async (RepositoryId repositoryId, HttpContext ctx, AnalysisQueue queue, IRepositoryDataService repoDataService) =>
         {
             if (!ctx.User.TryGetUserId(out var userId))

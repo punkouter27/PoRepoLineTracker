@@ -27,9 +27,9 @@ public sealed class RepoApiClient(HttpClient http)
     public Task<List<FileExtensionPercentageDto>?> GetFileExtensionPercentagesAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/file-extension-percentages", AppJsonSerializerContext.Default.ListFileExtensionPercentageDto, ct);
 
-    /// <summary>The text behind each tracked repository's embedding (Similar repositories card).</summary>
-    public Task<List<RepositoryTextDto>?> GetSimilarityTextAsync(CancellationToken ct = default) =>
-        http.GetAppJsonAsync("/api/repositories/similarity-text", AppJsonSerializerContext.Default.ListRepositoryTextDto, ct);
+    /// <summary>The caller's other repositories most like this one, best first (Similar repositories card).</summary>
+    public Task<List<SimilarRepositoryDto>?> GetSimilarRepositoriesAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
+        http.GetAppJsonAsync($"/api/repositories/{repositoryId}/similar", AppJsonSerializerContext.Default.ListSimilarRepositoryDto, ct);
 
     public Task<List<PunchcardItemDto>?> GetPunchcardAsync(RepositoryId repositoryId, int days, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/punchcard/{days}", AppJsonSerializerContext.Default.ListPunchcardItemDto, ct);

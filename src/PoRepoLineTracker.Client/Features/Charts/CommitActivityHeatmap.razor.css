@@ -29,7 +29,7 @@
     position: absolute;
     transform: translateX(-50%);
     font-size: 0.7rem;
-    color: var(--rz-text-tertiary-color, #888888);
+    color: var(--po-text-muted);
     white-space: nowrap;
 }
 
@@ -51,7 +51,7 @@
     flex-shrink: 0;
     font-size: 0.75rem;
     font-weight: 500;
-    color: var(--rz-text-secondary-color, #666666);
+    color: var(--po-text-muted);
 }
 
 .rhythm-cells {
@@ -71,7 +71,7 @@
 }
 
 .rhythm-cell--active {
-    background-color: color-mix(in srgb, var(--rz-primary, #1976d2) calc(var(--intensity, 0.5) * 100%), var(--rz-border-color, rgba(128, 128, 128, 0.15)));
+    background-color: color-mix(in srgb, var(--rz-primary) calc(var(--intensity, 0.5) * 100%), var(--rz-border-color, rgba(128, 128, 128, 0.15)));
 }
 
 .rhythm-footer {
@@ -82,12 +82,12 @@
     padding-top: 0.5rem;
     border-top: 1px solid var(--rz-border-color, rgba(128, 128, 128, 0.1));
     font-size: 0.8rem;
-    color: var(--rz-text-secondary-color, #555555);
+    color: var(--po-text-muted);
 }
 
 /* ::deep: the glyph is a <RadzenIcon>, which does not carry this file's scope id. */
 .rhythm-footer ::deep .rhythm-footer__icon.rhythm-footer__icon {
     font-size: 1rem;
-    color: var(--rz-warning, #f59e0b);
+    color: var(--rz-warning);
 }
 

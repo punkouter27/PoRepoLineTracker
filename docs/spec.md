@@ -16,7 +16,7 @@ One deployable: the ASP.NET Core API hosts the Blazor WebAssembly client, keeps 
 2. **Import.** The Add dialog is a one-click import: it lists the user's GitHub repositories, skips forks and archived ones, and posts the rest to `POST /api/repositories/bulk` (the only write path; at most 200 per request, so the client sends chunks). New repositories are queued for analysis. Already-tracked ones without a webhook get an incremental run, which also connects their hook.
 3. **Watch analysis.** Progress frames go over SignalR (`/hubs/analysis`); a fallback poll synthesises the same frames when the hub is unreachable. The UI shows live tallies, never a percentage alone.
 4. **Stay current.** After a successful analysis the app registers a GitHub push webhook on the repository. A push to the default branch queues an incremental run. Rows with a hook show a green bolt in the grid (§10 "Webhooks").
-5. **Read the portfolio.** `/repositories` lists every repository with totals and 30-day movement. `/repositories/{id}` has tabs: activity, composition, health, hotspots.
+5. **Read the portfolio.** `/repositories` lists every repository with totals and 30-day movement. `/repositories/{id}` shows line history above four tabs (`?tab=`): activity, code (health, trend, file types), hotspots, explore (file city, change coupling, similar repositories). Only the open tab renders and calls the API.
 6. **Insights.** One page, one picker: `/insights` opens on "All time"; the picker also offers each year (`/insights/{year}`) and "Code health" (`/insights/health`, every repository ranked by maintainability). 
 7. **Share.** Anonymous badges (`/badge/{id}/lines.svg`, `/badge/{id}/health.svg`) and a share page (`/share/{id}`) for repositories made public. The Share tab was removed from the UI (owner, 2026-11-05); the endpoints stay so badges already in READMEs keep working, and opting in is now API-only (`PUT /api/repositories/{id}/visibility`).
 8. **Own your data.** Settings exports the portfolio (JSON/CSV, `GET /api/repositories/export`) and deletes the account (`DELETE /api/account`).
@@ -72,7 +72,6 @@ src/
     Models/                       AppRoutes (every route), AppNav (sidebar), RepositoryGridRow, ChartFormat
     Services/                     auth state, API clients, antiforgery handler, analysis feed
     wwwroot/js/                   backdrop.js, fx.js, city.js, file-city.js (+ its worker) (decoration, §10 "Effects")
-    wwwroot/js/similar*.js        Similar repositories embeddings (§10); wwwroot/lib/transformers = vendored transformers.js + ONNX runtime
   PoRepoLineTracker.Shared/       domain types, DTOs, validators, ConfigKeys, AppJsonSerializerContext
 tests/                            Unit, Integration, E2EAPI, E2EUI
 infra/                            main.bicep + main.bicepparam, modules/
@@ -92,12 +91,12 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - **Scoped CSS** is rooted at a plain `<div>`; use `::deep` for anything Radzen renders. Markup moving between components takes its CSS with it.
 - **`<ChartCard>`** needs an explicit `<ChildContent>` when it has a `<Toolbar>` (RZ9996 otherwise hides the toolbar).
 - **Pages** own an `<h1 class="page-hero__title">` and a `<PageTitle>`. The skip link moves focus in code, not by fragment navigation.
-- **Boot-time listeners** (`beforeinstallprompt`, network status, sound and effects switches) live in `index.html`, not in modules loaded later.
+- **Boot-time listeners** (`beforeinstallprompt`, network status, sound and effects switches) live in `wwwroot/js/boot.js`, loaded synchronously by `index.html` (the app has no inline script), not in modules loaded later.
 - **Comments** explain the bug they prevent; match the existing tone.
 
 ## 7. Testing
 
-- **Tier sizes (2026-11-29):** 257 Unit, 42 Integration, 25 E2EAPI, 21 E2EUI. Keep them small: merge before adding.
+- **Tier sizes (2026-11-30):** 267 Unit, 44 Integration, 25 E2EAPI, 27 E2EUI. Keep them small: merge before adding.
 - **CI gate:** Unit and Integration (Testcontainers Azurite on the runner's Docker). E2E runs locally against a running app. Composition-root changes (`Program.cs`, `AddInfrastructure`, `AddAuth`, middleware order, endpoint metadata) only fail in Integration.
 - **Dev/test auth:** `X-Fake-User` (a GUID verbatim; any other string hashes to a stable GUID). Writes also need the antiforgery pair (`api-tests.http`). Registering `FakeAuthHandler` in Production crashes at startup.
 - **Chart data:** `POST /api/dev/seed/repository` (Development only, idempotent). Without it E2EUI chart tests skip.
@@ -109,11 +108,11 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 ### Always
 
 - **Middleware order:** static files → `ApiNotFoundMiddleware` (404 for unmatched `/api` GETs; a middleware, never a catch-all route) → authentication → authorization → rate limiting → `ProductionAuthEnforcementMiddleware` (redirects anonymous page requests to `/login` in Production) → `AntiforgeryMiddleware` (after authorization, so an anonymous write gets 401, not 400).
-- **Security headers** (`SecurityHeadersMiddleware`) and CSP outside Development: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'`, same-origin styles and fonts, `connect-src 'self' wss: https://huggingface.co https://*.huggingface.co https://*.hf.co` (the Similar repositories model download and its CDN redirects).
+- **Security headers** (`SecurityHeadersMiddleware`) and CSP outside Development: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'` (`'unsafe-inline'` only for Radzen's inline event-handler attributes), same-origin styles and fonts, `connect-src 'self' wss:`.
 - **Cookies:** HTTPS-only outside Development; the `__Host-` antiforgery cookie is keyed on `Security:RequireSecureCookies`, not the environment name.
 - **Validation at trust boundaries:** owner/name restricted to GitHub's character set (`Shared/RepositoryValidators`); every submitting form (Add extension, extension row edit, Save preferences, Delete-account confirmation, bulk add) validates with a FluentValidation validator in `Shared/RepositoryValidators.cs`, shown inline through `Client/Layout/FluentValidationValidator`, with the submit disabled while it runs; `PUT /api/settings/user-preferences` and `POST /api/repositories/bulk` return `ValidationProblem` from the same validators (2026-11-17); the clone URL is always built server-side (`GitHubRepository.CloneUrlFor`), never accepted from a caller, because the user's token is embedded in it. `returnUrl` on `/auth/login` must be local. Ownership and authorization are checked before storage.
 - **Anonymous surface** is exactly: antiforgery token, `/auth/*`, `/health`, `/health/live`, `/badge/*`, `/share/*`, the webhook receiver and the SPA fallback. `AuthorizationFallbackTests` pins the list.
-- **Rate limits:** 30/min per user on bulk-add, re-analyse and the digest's "Send test now"; 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
+- **Rate limits:** 30/min per user on bulk-add, re-analyse (one and all) and the digest's "Send test now"; 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
 - **Tokens:** GitHub tokens are encrypted at rest (`IDataProtector`). The server PAT (`GitHub:PAT`) is used only in Development and Test.
 - **Trim-safe JSON:** every wire type has a `[JsonSerializable]` entry; the reflection resolver is unreachable from the client.
 - **Single sources of truth:** repository size (`RepositoryTotals`), streaks (`CommitStreaks`), failure classification (`AnalysisFailure`), progress frames (`AnalysisProgressDto`), routes (`AppRoutes`), ownership (`RepositoryOwnership`).
@@ -168,6 +167,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - `AnalysisQueue` is the only way an analysis runs: a channel with two workers per process (`ponytail:` names the ceiling).
 - A re-analysis (full, or incremental from a webhook) stamps `AnalysisQueuedUtc` on the row before it is queued; the worker clears it after the job, from a fresh read. The startup sweep re-queues rows never attempted or still stamped. A job cancelled by shutdown keeps its stamp.
 - Re-analyse, delete, remove-all, account delete and visibility changes answer 409 while a job is queued or running.
+- Saving changed counting settings (file types, brace-only lines) in Settings calls `POST /api/repositories/reanalyze-all`, which queues every repository of the caller that is not already queued or running and answers 202 with `{ queued }`. One request, so the per-user rate limit is never in the way.
 - Clone/fetch retries twice (15 s, 60 s) on transient failures; auth failures fail at once and show "Sign-in needed". Classification is `Shared/Domain/AnalysisFailure`.
 - A full re-analysis clears stored commits only after the clone/fetch succeeds. `LastAnalysisAttemptUtc` / `LastAnalysisError` record the last run, so an empty or unreachable repository is not re-cloned on every restart.
 - Clones are `--no-checkout` and fetches move the branch ref with `update-ref`: a working tree would hit Windows' MAX_PATH and is never read. The token is never left in `.git/config`.
@@ -207,15 +207,15 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - The growth chart opens on "1yr"; other pages default to 180 days.
 
 **Effects** (decoration, never on a data path)
-- `backdrop.js` (WebGL aurora behind the page), `fx.js` (sound, particle overlay, SVG filters, pointer surfaces), `city.js` (the year view's 3D city) and `file-city.js` (repository detail: one tower per file from `hotspots/{days}?all=true`; on Delete its towers collapse for ~1.5 s as Rapier rigid bodies in `file-city-worker.js`, vendored `lib/rapier/` 0.21.0, while the delete request runs; skipped under reduced motion, effects off, no WebGL2, the city off screen, or the worker not ready 500 ms after the confirm). Pages call them through interop inside try/catch and pass lists as comma-joined strings. A page behaves the same if they never load.
-- Switches live in Settings → Appearance & effects: sound (`localStorage["sound"]`, off by default) and visual effects (`localStorage["fx"]` + `["backdrop"]`, applied on the next load). Nothing animates under `prefers-reduced-motion`; the backdrop is a still frame there.
+- `backdrop.js` (WebGL aurora behind the page), `fx.js` (sound, particle overlay, SVG filters, pointer surfaces), `city.js` (the year view's 3D city) and `file-city.js` (repository detail: one tower per file from `hotspots/{days}?all=true`; on Delete, with the Explore tab open, its towers topple outward for ~1.5 s, animated in `file-city-worker.js` (no library), while the delete request runs; skipped under reduced motion, effects off, no WebGL2, the city off screen, or the worker not ready 500 ms after the confirm). Pages call them through interop inside try/catch and pass lists as comma-joined strings. A page behaves the same if they never load.
+- Switches live in Settings → Appearance & effects: sound (`localStorage["sound"]`, off by default) and visual effects (`localStorage["fx"]` + `["backdrop"]` = `on`; OFF by default, applied on the next load). With effects off or under `prefers-reduced-motion` nothing animates: no backdrop, no particles, and the year view's city is a still picture.
 - Year in Review sound: the hero's own toggle (`localStorage["porepolinetracker:yearSound"]`, off by default) plays the year's days as notes while the city rebuilds (`js/yearsound.js`, `city.js` `replay`). Tone.js 15.1.22 is vendored in `wwwroot/lib/tone/` (MIT) and fetched only when sound starts; the service worker does not precache it. Its clock is `timeout`, since CSP `worker-src 'self'` refuses Tone's blob worker.
 - Growth chart timelapse: play/pause, a date scrubber and 1x/2x/4x replay the loaded history (no extra request); at the right-hand end the chart is the normal one. Under reduced motion it steps an eighth of the range per second and never starts on its own.
 - A finished analysis bursts from its grid row (`fx.supernova`, on the single completion path).
 
 **Similar repositories** (repository detail, `SimilarRepositoriesCard`)
-- `GET /api/repositories/similarity-text` returns, for the caller's own repositories only, name + GitHub description + first 2 KB of README + the newest snapshot's top 5 extensions. Description/README are fetched with the caller's token and cached 6 h under the user's id (never shared between users); a GitHub failure degrades to name + extensions and is not cached.
-- Nothing loads until the card is scrolled into view. A module worker (`js/similar-worker.js`) runs Xenova/all-MiniLM-L6-v2 (q8, pinned revision) with transformers.js 4.3.2 from `wwwroot/lib/transformers` (no CDN): WebGPU when an adapter exists, else WASM (a failed WebGPU start is retried once on WASM in a fresh worker). Weights come from huggingface.co (not this F1 plan's egress) and stay in Cache Storage. Vectors are cached in IndexedDB under `[repo id, SHA-256(model + text)]`; with storage unavailable everything is recomputed. Any failure is one line in the card. The service worker does not precache `lib/transformers/`.
+- `GET /api/repositories/{id}/similar` returns up to 5 of the caller's other repositories, best first, with a 0-100 score: TF-IDF cosine (`Features/Similarity/RepositorySimilarity`) over name + GitHub description + first 2 KB of README + the newest snapshot's top 5 extensions, for the caller's own repositories only (an id that is not theirs answers 404). Scores of 0 are left out. Description/README are fetched with the caller's token and cached 6 h under the user's id (never shared between users); a GitHub failure degrades to name + extensions and is not cached.
+- All on the server: no model, no download, no browser storage (it used to embed in the browser with a 27 MB ONNX runtime). Any failure is one line in the card.
 
 **Configuration**
 - Registration-time config cannot come from `ConfigureAppConfiguration` (those delegates run after `Program.cs`'s top-level statements); tests use `builder.UseSetting(...)`.

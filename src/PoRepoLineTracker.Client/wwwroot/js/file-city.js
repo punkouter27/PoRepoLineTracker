@@ -9,11 +9,11 @@
 // windows, but each tower also carries a pose (centre + quaternion) so the collapse below can
 // drive it, and a footprint so a district's plate is the same mesh.
 //
-// collapse(): when the repository is deleted, the towers become Rapier rigid bodies and topple
-// for about 1.5 s. Physics runs in a Web Worker (file-city-worker.js, Rapier vendored under
-// lib/rapier/); this thread only uploads the poses the worker posts back. It resolves false at
+// collapse(): when the repository is deleted, the towers topple outward for about 1.5 s. The
+// animation runs in a Web Worker (file-city-worker.js); this thread only uploads the poses the
+// worker posts back. It resolves false at
 // once (and the page deletes without it) under reduced motion, with effects switched off, without
-// WebGL2 or Workers, when the city is mostly off screen, or when the worker and its WASM are not
+// WebGL2 or Workers, when the city is mostly off screen, or when the worker is not
 // ready 500 ms after the call. prepare() starts loading the worker early (on the Delete click,
 // while the confirmation dialog is open), so the 500 ms is normally spent long before.
 //
@@ -218,7 +218,7 @@ const COOL = [0.353, 0.663, 1.0], WARM = [0.831, 0.416, 0.91], HOT = [1.0, 0.478
 const NONE = { prepare: () => { }, collapse: () => Promise.resolve(false), reset: () => { }, dispose: () => { } };
 
 function effectsOff() {
-    try { return localStorage.getItem('porepolinetracker:fx') === 'off'; } catch (e) { return false; }
+    try { return localStorage.getItem('porepolinetracker:fx') !== 'on'; } catch (e) { return true; }
 }
 
 // paths: newline-joined (a path cannot hold a newline in any repository this app counts);

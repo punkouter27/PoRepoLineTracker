@@ -38,16 +38,9 @@
     fill: var(--text-muted);
 }
 
-.cal__l0 { fill: #ebedf0; }
-.cal__l1 { fill: #9be9a8; }
-.cal__l2 { fill: #40c463; }
-.cal__l3 { fill: #30a14e; }
-.cal__l4 { fill: #216e39; }
-
-@media (prefers-color-scheme: dark) {
-    .cal__l0 { fill: #161b22; }
-    .cal__l1 { fill: #0e4429; }
-    .cal__l2 { fill: #006d32; }
-    .cal__l3 { fill: #26a641; }
-    .cal__l4 { fill: #39d353; }
-}
+/* Heat levels: --po-heat-* in po-tokens.css, with their dark-mode values. */
+.cal__l0 { fill: var(--po-heat-0); }
+.cal__l1 { fill: var(--po-heat-1); }
+.cal__l2 { fill: var(--po-heat-2); }
+.cal__l3 { fill: var(--po-heat-3); }
+.cal__l4 { fill: var(--po-heat-4); }
