@@ -42,6 +42,19 @@
                     @LiveCount of @Items.Count() live
                 </span>
             }
+            @if (ActiveCount > 0)
+            {
+                @* Overall progress, in the header where it is always on screen: the per-row Status
+                   column sits past the right edge on a laptop, so an import looked like nothing was
+                   happening. Each repository counts its steps (clone, fetch, count, save) and, inside
+                   the counting step, its commits. *@
+                <span class="rp-overall" role="status" aria-live="polite">
+                    <RadzenProgressBar Value="@(OverallFraction * 100)" ShowValue="false" class="rp-overall__bar"
+                                       Mode="@(OverallFraction > 0 ? ProgressBarMode.Determinate : ProgressBarMode.Indeterminate)"
+                                       aria-label="@($"Analyzing {ActiveCount} repositories, {OverallFraction:P0} done")" />
+                    <span>Analyzing @ActiveCount @(ActiveCount == 1 ? "repository" : "repositories") · @OverallFraction.ToString("P0")</span>
+                </span>
+            }
             @if (AnyRunning)
             {
                 <span class="rp-live-state" role="status">
@@ -116,6 +129,15 @@ else
                     <span class="rp-live-badge" title="Live: a push to the default branch refreshes this repository automatically" aria-label="Live updates on" role="img"><RadzenIcon Icon="bolt" /></span>
                 }
             </div>
+            @if (RowProgress(row) is { } cardProgress)
+            {
+                <div class="rp-name-progress">
+                    <RadzenProgressBar Value="@(cardProgress.Fraction * 100)" ShowValue="false" class="rp-name-progress__bar"
+                                       Mode="@(cardProgress.Fraction > 0 ? ProgressBarMode.Determinate : ProgressBarMode.Indeterminate)"
+                                       aria-label="@($"{row.Owner}/{row.Name}: {cardProgress.Label}")" />
+                    <span class="rp-name-progress__label">@cardProgress.Label</span>
+                </div>
+            }
             <div class="rp-repo-card__metrics">
                 <div><span>Lines</span><strong>@(row.TotalLinesSortValue?.ToString("N0") ?? "—")</strong></div>
                 <div><span>Net 30d</span><strong class="@(row.NetChange30Days > 0 ? "rp-delta--pos" : row.NetChange30Days < 0 ? "rp-delta--neg" : "rp-delta--flat")">@(row.NetChange30Days is { } net ? ChartFormat.Delta(net) : "—")</strong></div>
@@ -170,13 +192,17 @@ else
                     <span class="rp-detail__label">Lines, last year</span>
                     @if (HistoryFor(row.Id) is { Count: > 1 } points)
                     {
-                        <div class="rp-detail__spark">
-                            <RadzenSparkline>
-                                <RadzenAreaSeries Data="@points" CategoryProperty="Date" ValueProperty="TotalLines"
-                                                  Stroke="var(--rz-primary)"
-                                                  Fill="color-mix(in srgb, var(--rz-primary) 16%, transparent)" />
-                            </RadzenSparkline>
-                        </div>
+                        @* Plain SVG, scaled to the series' own min..max so growth reads as a slope. RadzenSparkline
+                           measured itself mid-expand and drew into a corner of the cell. *@
+                        var (line, area) = SparkPaths(points);
+                        var first = points[0].TotalLines;
+                        var last = points[^1].TotalLines;
+                        <svg class="rp-detail__spark" viewBox="0 0 100 30" preserveAspectRatio="none" role="img"
+                             aria-label="@($"Lines over the last year: {first:N0} to {last:N0}")">
+                            <path d="@area" class="rp-detail__spark-area" />
+                            <path d="@line" class="rp-detail__spark-line" vector-effect="non-scaling-stroke" />
+                        </svg>
+                        <span class="rp-muted rp-detail__spark-range">@first.ToString("N0") → @last.ToString("N0") lines</span>
                     }
                     else
                     {
@@ -211,10 +237,6 @@ else
                         <RadzenSkeleton Width="100%" Height="3.5rem" />
                     }
                 </div>
-                <div class="rp-detail__block rp-detail__actions">
-                    <RadzenButton Text="Open details" Icon="arrow_forward" Size="ButtonSize.Small"
-                                  Click="@(() => Navigation.NavigateTo(AppRoutes.ForRepository(row.Id)))" />
-                </div>
             </div>
         </Template>
         <Columns>
@@ -230,6 +252,15 @@ else
                             <span class="rp-live-badge" title="Live: a push to the default branch refreshes this repository automatically" aria-label="Live updates on" role="img"><RadzenIcon Icon="bolt" /></span>
                         }
                     </RadzenStack>
+                    @if (RowProgress(row) is { } rp)
+                    {
+                        <div class="rp-name-progress">
+                            <RadzenProgressBar Value="@(rp.Fraction * 100)" ShowValue="false" class="rp-name-progress__bar"
+                                               Mode="@(rp.Fraction > 0 ? ProgressBarMode.Determinate : ProgressBarMode.Indeterminate)"
+                                               aria-label="@($"{row.Owner}/{row.Name}: {rp.Label}")" />
+                            <span class="rp-name-progress__label">@rp.Label</span>
+                        </div>
+                    }
                 </Template>
             </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="RepositoryGridRow" Property="TotalLinesSortValue" Title="Total Lines" Width="100px" TextAlign="TextAlign.Right" Sortable="true" Filterable="true" Visible="@Visible("Total Lines")">
@@ -472,6 +503,42 @@ else
 
     private int LiveCount => Items.Count(r => r.IsLive);
 
+    private sealed record Progress(double Fraction, string Label);
+
+    /// <summary>
+    /// A row's analysis progress, or null when nothing is queued or running for it. Fraction is 0 while
+    /// it is only queued or the job has not reported yet (the bar is indeterminate then).
+    /// </summary>
+    private Progress? RowProgress(RepositoryGridRow row)
+    {
+        if (ProgressMap is not null && ProgressMap.TryGetValue(row.Id, out var p) && p.IsRunning)
+        {
+            var steps = Math.Max(1, p.StepTotal);
+            var within = p.CommitsTotal > 0 ? p.ProgressPercent / 100.0 : 0;
+            var fraction = Math.Clamp((Math.Max(0, p.StepIndex - 1) + within) / steps, 0, 1);
+            var label = p.CommitsTotal > 0
+                ? $"{p.StepName} · {p.CommitsProcessed:N0}/{p.CommitsTotal:N0} commits"
+                : $"{(string.IsNullOrEmpty(p.StepName) ? "Starting" : p.StepName)} · step {Math.Max(1, p.StepIndex)} of {steps}";
+            return new Progress(fraction, label);
+        }
+
+        if (ReanalysisStartTimes?.ContainsKey(row.Id) == true) return new Progress(0, "Starting…");
+
+        // Added but not picked up yet: two workers run at a time, the rest wait their turn.
+        return row.Status == AnalysisStatus.Pending ? new Progress(0, "Queued — waiting for a worker") : null;
+    }
+
+    private int ActiveCount => Items.Count(r => RowProgress(r) is not null);
+
+    private double OverallFraction
+    {
+        get
+        {
+            var active = Items.Select(RowProgress).Where(p => p is not null).ToList();
+            return active.Count == 0 ? 0 : active.Average(p => p!.Fraction);
+        }
+    }
+
     private bool AnyRunning =>
         ReanalysisStartTimes is { Count: > 0 } || ProgressMap?.Values.Any(p => p.IsRunning) == true;
 
@@ -571,7 +638,22 @@ else
         var points = History?.FirstOrDefault(h => h.RepositoryId == id)?.DailyLineCounts;
         if (points is null) return null;
         var since = DateTime.UtcNow.Date.AddDays(-365);
-        return [.. points.Where(p => p.Date >= since)];
+        return [.. points.Where(p => p.Date >= since).OrderBy(p => p.Date)];
+    }
+
+    /// <summary>SVG path data for the expander's sparkline: the line, and the same line closed to the bottom for the fill.</summary>
+    private static (string Line, string Area) SparkPaths(List<DailyLineCountDto> points)
+    {
+        var min = points.Min(p => p.TotalLines);
+        var max = points.Max(p => p.TotalLines);
+        var range = Math.Max(1, max - min);
+        var start = points[0].Date;
+        var span = Math.Max(1, (points[^1].Date - start).TotalDays);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var coords = points.Select(p => string.Create(inv,
+            $"{(p.Date - start).TotalDays / span * 100:0.##},{28 - (double)(p.TotalLines - min) / range * 26:0.##}")).ToList();
+        var line = "M" + string.Join(" L", coords);
+        return (line, $"{line} L100,30 L0,30 Z");
     }
 
     // ─── Row actions (overflow button and right-click) ───────────────────────────────────────

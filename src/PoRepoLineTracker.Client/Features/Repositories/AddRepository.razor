@@ -132,17 +132,28 @@
         var n => $"Add {n} repositories",
     };
 
-    private sealed record PickerItem(string FullName, string Label);
+    /// <summary>
+    /// Built once, after the list loads. This was a lazy <c>Select</c> evaluated on every render, so the dropdown got
+    /// a fresh set of item objects each time and a click could not stick: the item it toggled was gone by the next
+    /// render. Public with settable properties so Radzen's property access (Text/ValueProperty) can always reach them.
+    /// </summary>
+    private List<PickerItem> PickerItems = [];
 
-    private IEnumerable<PickerItem> PickerItems => pageState.GitHubUserRepositories.Select(r =>
+    public sealed class PickerItem
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+    }
+
+    private List<PickerItem> BuildPickerItems() => [.. pageState.GitHubUserRepositories.Select(r =>
     {
         var tags = new List<string>();
         if (r.IsPrivate) tags.Add("private");
         if (r.IsFork) tags.Add("fork");
         if (r.IsArchived) tags.Add("archived");
         if (TrackedFullNames.Contains(r.FullName, StringComparer.OrdinalIgnoreCase)) tags.Add("tracked");
-        return new PickerItem(r.FullName, tags.Count == 0 ? r.FullName : $"{r.FullName} ({string.Join(", ", tags)})");
-    });
+        return new PickerItem { FullName = r.FullName, Label = tags.Count == 0 ? r.FullName : $"{r.FullName} ({string.Join(", ", tags)})" };
+    })];
 
     private async Task AddPickedRepository()
     {
@@ -160,6 +171,7 @@
             // Picker mode: load the list and wait for the user to choose. An empty account gets
             // an explanation instead of a silent close, since they asked for a list.
             await LoadGitHubRepositories();
+            PickerItems = BuildPickerItems();
             if (string.IsNullOrEmpty(pageState.ErrorMessage) && pageState.GitHubUserRepositories.Count == 0)
             {
                 pageState.ErrorMessage = "No repositories were found on your GitHub account.";

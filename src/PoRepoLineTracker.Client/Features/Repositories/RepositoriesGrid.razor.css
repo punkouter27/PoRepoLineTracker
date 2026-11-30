@@ -276,7 +276,13 @@
 /* ─── Row expander ─────────────────────────────────────────────────────────── */
 ::deep .rp-detail {
     display: grid;
-    grid-template-columns: minmax(14rem, 2fr) minmax(12rem, 1.4fr) auto;
+    grid-template-columns: minmax(12rem, 2fr) minmax(12rem, 1.4fr);
+    /* The detail cell spans the whole table, which is wider than the card on a laptop; pinned to the
+       visible part of the well (the appwell container), so nothing in it scrolls out of view. */
+    position: sticky;
+    left: 0;
+    width: min(56rem, calc(100cqw - 7rem));
+    box-sizing: border-box;
     gap: 1.25rem;
     align-items: start;
     padding: 0.75rem 1rem 0.9rem 2.5rem;
@@ -287,8 +293,10 @@
     font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
     color: var(--text-muted);
 }
-::deep .rp-detail__spark { height: 56px; }
-::deep .rp-detail__spark .rz-chart { height: 56px; }
+::deep .rp-detail__spark { display: block; width: 100%; height: 56px; }
+::deep .rp-detail__spark-line { fill: none; stroke: var(--rz-primary); stroke-width: 2; }
+::deep .rp-detail__spark-area { fill: color-mix(in srgb, var(--rz-primary) 14%, transparent); stroke: none; }
+::deep .rp-detail__spark-range { font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 ::deep .rp-detail__exts { display: grid; gap: 0.3rem; }
 ::deep .rp-detail__ext {
     display: grid; grid-template-columns: 4.5rem 1fr 2.5rem; align-items: center; gap: 0.5rem;
@@ -296,7 +304,6 @@
 }
 ::deep .rp-detail__ext code { font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; }
 ::deep .rp-detail__ext-bar.rp-detail__ext-bar { height: 6px !important; }
-::deep .rp-detail__actions { align-self: center; }
 
 @keyframes rpDetailIn {
     from { opacity: 0; transform: translateY(-4px); }
@@ -304,4 +311,30 @@
 }
 @media (prefers-reduced-motion: reduce) {
     ::deep .rp-detail { animation: none; }
+}
+
+/* ─── Analysis progress: overall in the toolbar, per row under the name ───── */
+.rp-overall {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--text-xs, 0.75rem);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+.rp-overall ::deep .rp-overall__bar.rp-overall__bar { width: 7rem; height: 6px !important; }
+
+::deep .rp-name-progress {
+    display: grid;
+    gap: 0.15rem;
+    margin-top: 0.3rem;
+    max-width: 14rem;
+}
+::deep .rp-name-progress__bar.rp-name-progress__bar { height: 4px !important; }
+::deep .rp-name-progress__label {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
