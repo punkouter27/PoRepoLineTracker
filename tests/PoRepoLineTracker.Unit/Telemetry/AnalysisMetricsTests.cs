@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using FluentAssertions;
 using PoRepoLineTracker.Api.Telemetry;
@@ -19,8 +20,10 @@ public class AnalysisMetricsTests
     public void AnalysisMetrics_record_into_the_AppTelemetry_meter()
     {
         var listener = new MeterListener();
-        var seenLongs = new List<(long Value, IReadOnlyDictionary<string, object?> Tags)>();
-        var seenDoubles = new List<(double Value, IReadOnlyDictionary<string, object?> Tags)>();
+        // Concurrent: other tests record into this process-wide meter from other threads while the
+        // listener is live, and a plain List.Add racing with them could drop this test's sample.
+        var seenLongs = new ConcurrentQueue<(long Value, IReadOnlyDictionary<string, object?> Tags)>();
+        var seenDoubles = new ConcurrentQueue<(double Value, IReadOnlyDictionary<string, object?> Tags)>();
 
         listener.InstrumentPublished = (instrument, l) =>
         {
@@ -31,9 +34,9 @@ public class AnalysisMetricsTests
             }
         };
         listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
-            seenLongs.Add((value, ToReadOnly(tags))));
+            seenLongs.Enqueue((value, ToReadOnly(tags))));
         listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
-            seenDoubles.Add((value, ToReadOnly(tags))));
+            seenDoubles.Enqueue((value, ToReadOnly(tags))));
         listener.Start();
 
         var repoId = new RepositoryId(Guid.NewGuid());
@@ -47,16 +50,16 @@ public class AnalysisMetricsTests
         // record into it from other threads, so an unfiltered list intermittently held their
         // samples too ("expected 4242, found 150").
         var repo = repoId.Value.ToString();
-        seenLongs.RemoveAll(s => !Equals(s.Tags.GetValueOrDefault("repo"), repo));
-        seenDoubles.RemoveAll(s => !Equals(s.Tags.GetValueOrDefault("repo"), repo));
+        var longs = seenLongs.Where(s => Equals(s.Tags.GetValueOrDefault("repo"), repo)).ToList();
+        var doubles = seenDoubles.Where(s => Equals(s.Tags.GetValueOrDefault("repo"), repo)).ToList();
 
-        seenLongs.Should().ContainSingle();
-        seenLongs[0].Value.Should().Be(4_242L);
-        seenLongs[0].Tags.Should().ContainKey("repo").WhoseValue.Should().Be(repoId.Value.ToString());
+        longs.Should().ContainSingle();
+        longs[0].Value.Should().Be(4_242L);
+        longs[0].Tags.Should().ContainKey("repo").WhoseValue.Should().Be(repoId.Value.ToString());
 
-        seenDoubles.Should().ContainSingle();
-        seenDoubles[0].Value.Should().Be(12.5);
-        seenDoubles[0].Tags["repo"].Should().Be(repoId.Value.ToString());
+        doubles.Should().ContainSingle();
+        doubles[0].Value.Should().Be(12.5);
+        doubles[0].Tags["repo"].Should().Be(repoId.Value.ToString());
     }
 
     private static IReadOnlyDictionary<string, object?> ToReadOnly(ReadOnlySpan<KeyValuePair<string, object?>> tags)
