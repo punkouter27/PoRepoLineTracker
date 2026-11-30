@@ -52,7 +52,7 @@ public class GetCodeHealthQueryHandlerTests
             }
         });
 
-        _preferences.GetFileExtensionsAsync(OwnerId).Returns(UserPreferences.DefaultFileExtensions);
+        _preferences.GetPreferencesAsync(OwnerId).Returns(new UserPreferences { UserId = OwnerId });
         _gitHub.ResolveRepositoryPath(Arg.Any<string>()).Returns("/repo");
         _gitHub.IsRepositoryValidAsync("/repo").Returns(true);
         _gitHub.EnumerateSourceFiles(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>())
@@ -152,6 +152,21 @@ public class GetCodeHealthQueryHandlerTests
         var fallbackReport = await handler.Handle(new GetCodeHealthQuery(RepoId), CancellationToken.None);
         fallbackReport.Should().NotBeNull();
         fallbackReport!.Metrics!.MembersMeasured.Should().Be(1);
+
+        // Measured under other rules or settings (here: the owner switched brace-only lines off):
+        // re-measured while the clone is there, still served when it is not.
+        _preferences.GetPreferencesAsync(OwnerId).Returns(new UserPreferences { UserId = OwnerId, CountBraceOnlyLines = false });
+        _snapshots.GetByRepositoryAsync(Arg.Any<RepositoryId>())
+            .Returns(new Dictionary<string, CodeHealthSnapshotEntity> { [stored.RowKey] = stored });
+
+        _gitHub.ClearReceivedCalls();
+        await handler.Handle(new GetCodeHealthQuery(RepoId), CancellationToken.None);
+        _gitHub.Received(1).EnumerateSourceFiles(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>());
+
+        _gitHub.IsRepositoryValidAsync("/repo").Returns(false);
+        _gitHub.ClearReceivedCalls();
+        (await handler.Handle(new GetCodeHealthQuery(RepoId), CancellationToken.None))!.OverallScore.Should().Be(first.OverallScore);
+        _gitHub.DidNotReceive().EnumerateSourceFiles(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>());
     }
 
     [Fact]

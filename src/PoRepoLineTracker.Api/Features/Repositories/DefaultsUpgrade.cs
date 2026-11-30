@@ -10,6 +10,8 @@ namespace PoRepoLineTracker.Api.Features.Repositories;
 /// configuration, not code), and the counting rules corrected: hand-written files named
 /// *Bootstrap*/*AssemblyInfo* and folders named Debug/Release counted again, bundled and
 /// licence-bannered vendor files, marketplace plugins and Unity package samples left out.</item>
+/// <item>v3 (2026-11-30): rules only. Strings spanning lines are tracked, and Python docstrings
+/// count as comments.</item>
 /// </list>
 ///
 /// <para>For every user who tracks repositories: pending steps are applied to their saved list
@@ -26,6 +28,7 @@ internal static class DefaultsUpgrade
     [
         new(1, [".cpp", ".h", ".hpp", ".cc", ".cxx", ".inl", ".c"], []),
         new(2, [".shader", ".hlsl", ".cginc", ".compute", ".usf", ".ush", ".uss", ".uxml"], [".csproj"]),
+        new(3, [], []),
     ];
 
     internal static async Task RunAsync(IServiceProvider services, AnalysisQueue queue, ILogger logger)
@@ -43,8 +46,8 @@ internal static class DefaultsUpgrade
 
             foreach (var repository in userRepositories)
             {
-                // Any upgrade now includes v2, which changed the counting rules themselves, so
-                // every repository's stored history is stale, cloned or not: the analysis clones a
+                // Every pending step since v2 changed the counting rules themselves, so every
+                // repository's stored history is stale, cloned or not: the analysis clones a
                 // missing repository first and clears the old history only once that succeeds.
                 // ponytail: when a later step only adds types, re-analyse just the repositories
                 // holding them (v1 did, with GitClient.TrackedFiles) for users already past v2.

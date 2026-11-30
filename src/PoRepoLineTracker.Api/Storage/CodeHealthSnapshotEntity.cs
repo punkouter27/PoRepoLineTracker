@@ -81,6 +81,13 @@ public class CodeHealthSnapshotEntity : ITableEntity
     public string ReportJson { get; set; } = string.Empty;
 
     /// <summary>
+    /// The <see cref="Analysis.CountingRules.Signature"/> the report was measured under. A row whose
+    /// key differs from the current one (or predates the column) is re-measured when the clone is
+    /// there, and still served when it is not: an older figure beats no figure.
+    /// </summary>
+    public string? RulesKey { get; set; }
+
+    /// <summary>
     /// Version of the scoring logic that produced this row. Bumped when the arithmetic changes, so
     /// stale figures can be recomputed rather than silently mixed with new ones on the same chart —
     /// a memo is only safe while the function it memoises is unchanged.

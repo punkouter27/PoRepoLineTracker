@@ -24,13 +24,12 @@ namespace PoRepoLineTracker.Api.Analysis
     /// </para>
     ///
     /// <para>
-    /// Comment stripping is a line-oriented scanner, not a real parser. It knows single-line string
-    /// literals (<c>"…"</c>, <c>'…'</c>, <c>`…`</c>, backslash escapes) so a <c>"/*"</c> or <c>"//"</c>
-    /// inside a string neither starts a comment nor swallows the lines after it — except in markup,
-    /// where an apostrophe is prose (<see cref="CommentSyntax.QuotedStrings"/>).
-    /// ponytail: strings spanning lines (verbatim, raw, template, triple-quoted) are not tracked
-    /// across lines, so a comment marker inside one is still misread; a per-language tokenizer is
-    /// the upgrade.
+    /// Comment stripping is <see cref="LineScanner"/>, a line-oriented scanner shared with Code
+    /// Health, not a real parser. It knows string literals, including the ones that span lines
+    /// (Python triple quotes, whose docstrings count as comments; C# verbatim and raw strings;
+    /// template literals; C++ raw strings), so a <c>"/*"</c> or <c>"//"</c> inside a string neither
+    /// starts a comment nor swallows the lines after it. In markup an apostrophe is prose
+    /// (<see cref="CommentSyntax.QuotedStrings"/>).
     /// </para>
     /// </summary>
     public class SourceLineCounter
@@ -109,7 +108,7 @@ namespace PoRepoLineTracker.Api.Analysis
         public virtual async Task<LineBreakdown> CountBreakdownAsync(Stream stream, bool countBraceOnlyLines = true)
         {
             using var reader = new StreamReader(stream);
-            var inBlockComment = false;
+            var scanner = new LineScanner(new CommentSyntax(_lineCommentPrefix, _blockComment, _quotedStrings), FileExtension);
             int code = 0, comment = 0, blank = 0;
             var markerLinesScanned = 0;
             var copyrightNotices = 0;
@@ -143,7 +142,7 @@ namespace PoRepoLineTracker.Api.Analysis
 
                 if (string.IsNullOrWhiteSpace(line)) { blank++; continue; }
 
-                switch (Classify(line, ref inBlockComment))
+                switch (scanner.Scan(line))
                 {
                     case LineKind.Code: code++; break;
                     case LineKind.Punctuation when countBraceOnlyLines: code++; break;
@@ -192,70 +191,6 @@ namespace PoRepoLineTracker.Api.Analysis
             return line.Contains("generated", System.StringComparison.OrdinalIgnoreCase)
                 && (line.Contains("do not edit", System.StringComparison.OrdinalIgnoreCase)
                     || line.Contains("do not modify", System.StringComparison.OrdinalIgnoreCase));
-        }
-
-        private enum LineKind { Comment, Punctuation, Code }
-
-        /// <summary>Characters that only open or close a block: a line of nothing else is structure, not logic.</summary>
-        private static bool IsStructural(char c) => c is '{' or '}' or '(' or ')' or '[' or ']' or ';' or ',';
-
-        /// <summary>
-        /// What survives comment stripping on one physical line: nothing (a comment line), only
-        /// braces and closing punctuation, or code. Tracks whether the line ends inside an
-        /// unclosed block comment via <paramref name="inBlockComment"/>.
-        /// </summary>
-        private LineKind Classify(string line, ref bool inBlockComment)
-        {
-            var hasCode = false;
-            var hasPunctuation = false;
-            var i = 0;
-            while (i < line.Length)
-            {
-                if (inBlockComment)
-                {
-                    if (_blockComment is not { } open)
-                    {
-                        // No block-comment syntax configured for this extension: nothing to close.
-                        inBlockComment = false;
-                        continue;
-                    }
-
-                    var endIdx = line.IndexOf(open.End, i, System.StringComparison.Ordinal);
-                    if (endIdx < 0) break;
-                    i = endIdx + open.End.Length;
-                    inBlockComment = false;
-                    continue;
-                }
-
-                var c = line[i];
-                if (_quotedStrings && c is '"' or '\'' or '`')
-                {
-                    // A string literal is code, and nothing inside it starts a comment. An
-                    // unterminated one runs to the end of the line.
-                    hasCode = true;
-                    i++;
-                    while (i < line.Length && line[i] != c)
-                        i += line[i] == '\\' ? 2 : 1;
-                    i++;
-                    continue;
-                }
-
-                if (_blockComment is { } block && line.AsSpan(i).StartsWith(block.Start, System.StringComparison.Ordinal))
-                {
-                    inBlockComment = true;
-                    i += block.Start.Length;
-                    continue;
-                }
-
-                if (_lineCommentPrefix is { } prefix && line.AsSpan(i).StartsWith(prefix, System.StringComparison.Ordinal))
-                    break;
-
-                if (IsStructural(c)) hasPunctuation = true;
-                else if (!char.IsWhiteSpace(c)) hasCode = true;
-                i++;
-            }
-
-            return hasCode ? LineKind.Code : hasPunctuation ? LineKind.Punctuation : LineKind.Comment;
         }
     }
 

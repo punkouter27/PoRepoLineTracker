@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace PoRepoLineTracker.Api.Analysis;
@@ -76,18 +77,18 @@ public sealed class CodeMetricsAnalyzer
 
     /// <summary>
     /// Measures one file. <paramref name="content"/> is the whole file; <paramref name="extension"/>
-    /// selects the comment syntax and the decision-keyword set.
+    /// selects the comment syntax and the decision-keyword set. <paramref name="countBraceOnlyLines"/>
+    /// is the user's setting, applied as the line totals apply it, so both agree on what a line is.
     /// </summary>
-    public FileMetrics Analyze(string path, string extension, string content)
+    public FileMetrics Analyze(string path, string extension, string content, bool countBraceOnlyLines = true)
     {
-        var syntax = CommentSyntax.For(extension);
+        var scanner = new LineScanner(CommentSyntax.For(extension), extension);
         var decisions = DecisionsFor(extension);
 
         int codeLines = 0, commentLines = 0, blankLines = 0, longLines = 0, debt = 0;
         var complexity = 1;
         var depths = new List<int>();
-
-        var inBlockComment = false;
+        var code = new StringBuilder();
 
         foreach (var rawLine in content.Split('\n'))
         {
@@ -96,27 +97,34 @@ public sealed class CodeMetricsAnalyzer
             if (line.Length > LongLineChars) longLines++;
             debt += DebtMarkers.Count(line);
 
-            var startedInComment = inBlockComment;
-            var code = StripComments(line, syntax, ref inBlockComment);
-
             if (string.IsNullOrWhiteSpace(line))
             {
                 blankLines++;
+                continue;
             }
-            else if (string.IsNullOrWhiteSpace(code))
+
+            code.Clear();
+            var kind = scanner.Scan(line, code);
+
+            if (kind == LineKind.Comment)
             {
-                // Nothing but commentary survived — or the line sat inside a block comment.
+                // Nothing but commentary: a comment, a line inside a block comment, a docstring.
                 commentLines++;
+            }
+            else if (kind == LineKind.Punctuation && !countBraceOnlyLines)
+            {
+                blankLines++;
             }
             else
             {
                 codeLines++;
                 depths.Add(NestingOf(line));
 
-                // Only code counts toward complexity, and only when the line did not begin inside
-                // a block comment — a commented-out `if` is not a branch.
-                if (!startedInComment && decisions is not null)
-                    complexity += decisions.Count(code);
+                // Only code counts toward complexity: the scanner has already taken out comments
+                // and reduced strings to "", so a commented-out `if`, or "if" inside a message,
+                // is not a branch.
+                if (decisions is not null)
+                    complexity += decisions.Count(code.ToString());
             }
         }
 
@@ -179,63 +187,6 @@ public sealed class CodeMetricsAnalyzer
         }
 
         return tabs + spaces / SpacesPerIndent;
-    }
-
-    /// <summary>
-    /// Returns the code portion of a line, tracking whether it ends inside an unclosed block
-    /// comment.
-    ///
-    /// <para>Deliberately the same shape as the stripping in <see cref="SourceLineCounter"/> and
-    /// driven by the same <see cref="CommentSyntax"/> table, so the two cannot disagree about what
-    /// is a comment. It is a separate implementation because this one must return the surviving
-    /// text for keyword matching, where the counter only needs to know whether anything survived
-    /// at all.</para>
-    /// </summary>
-    private static string StripComments(string line, CommentSyntax syntax, ref bool inBlockComment)
-    {
-        var working = line;
-
-        if (inBlockComment)
-        {
-            if (syntax.Block is not { } activeBlock)
-            {
-                inBlockComment = false;
-                return working;
-            }
-
-            var endIndex = working.IndexOf(activeBlock.End, StringComparison.Ordinal);
-            if (endIndex < 0) return string.Empty;
-
-            working = working[(endIndex + activeBlock.End.Length)..];
-            inBlockComment = false;
-        }
-
-        if (syntax.Block is { } block)
-        {
-            while (true)
-            {
-                var startIndex = working.IndexOf(block.Start, StringComparison.Ordinal);
-                if (startIndex < 0) break;
-
-                var endIndex = working.IndexOf(block.End, startIndex + block.Start.Length, StringComparison.Ordinal);
-                if (endIndex < 0)
-                {
-                    working = working[..startIndex];
-                    inBlockComment = true;
-                    break;
-                }
-
-                working = string.Concat(working.AsSpan(0, startIndex), working.AsSpan(endIndex + block.End.Length));
-            }
-        }
-
-        if (syntax.LinePrefix is { } prefix)
-        {
-            var index = working.IndexOf(prefix, StringComparison.Ordinal);
-            if (index >= 0) working = working[..index];
-        }
-
-        return working;
     }
 }
 

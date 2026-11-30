@@ -28,7 +28,8 @@ public sealed class GetCodeHealthQueryHandler(
     IGitHubService gitHubService,
     IUserPreferencesService userPreferencesService,
     ICodeHealthSnapshotStore snapshotStore,
-    ILogger<GetCodeHealthQueryHandler> logger)
+    ILogger<GetCodeHealthQueryHandler> logger,
+    FileIgnoreFilter? fileIgnoreFilter = null)
 {
     public async Task<CodeHealthDto?> Handle(GetCodeHealthQuery request, CancellationToken cancellationToken = default)
     {
@@ -46,22 +47,12 @@ public sealed class GetCodeHealthQueryHandler(
         // window, never a sum.
         var newest = commits.MaxBy(c => c.CommitDate)!;
 
-        // The memo first. Every figure in the report is a pure function of the commit's tree, so a
-        // SHA already scored can be answered from storage without opening the repository at all —
-        // which is also the only way this works on a host whose clone has been recycled away.
-        var memo = await snapshotStore.GetByRepositoryAsync(request.RepositoryId);
-        if (memo.TryGetValue(newest.CommitSha, out var cached)
-            && CodeHealthSnapshotSerializer.TryRead(cached.ReportJson, out var cachedReport))
-        {
-            logger.LogInformation("Code health for {RepositoryId} served from the memo at {Sha}",
-                request.RepositoryId, cached.CommitSha);
-            return cachedReport;
-        }
-
-        var extensions = repository.UserId != UserId.Empty
-            ? await userPreferencesService.GetFileExtensionsAsync(repository.UserId)
-            : UserPreferences.DefaultFileExtensions;
-
+        // The memo first. Every figure in the report is a pure function of the commit's tree and
+        // the counting rules (CountingRules.Signature), so a SHA already scored under the current
+        // rules is answered from storage without walking the tree — which is also the only way
+        // this works on a host whose clone has been recycled away.
+        var preferences = await CountingRules.PreferencesForAsync(userPreferencesService, repository);
+        var rulesKey = CountingRules.Signature(preferences);
         var repositoryPath = gitHubService.ResolveRepositoryPath(repository.LocalPath);
 
         // No clone on disk (a recycled host, a deleted directory): the walk below yields no files
@@ -70,12 +61,28 @@ public sealed class GetCodeHealthQueryHandler(
         // served from the memo forever, even after the clone came back.
         var hasClone = await gitHubService.IsRepositoryValidAsync(repositoryPath);
 
+        // A memo measured under other rules or settings is only re-measured when it can be: with
+        // no clone, the older figure is still better than none.
+        var memo = await snapshotStore.GetByRepositoryAsync(request.RepositoryId);
+        if (memo.TryGetValue(newest.CommitSha, out var cached)
+            && (cached.RulesKey == rulesKey || !hasClone)
+            && CodeHealthSnapshotSerializer.TryRead(cached.ReportJson, out var cachedReport))
+        {
+            logger.LogInformation("Code health for {RepositoryId} served from the memo at {Sha}",
+                request.RepositoryId, cached.CommitSha);
+            return cachedReport;
+        }
+
+        // The owner's ignore patterns, as the line totals apply them.
+        if (fileIgnoreFilter is not null) fileIgnoreFilter.CustomIgnoreGlobs = preferences.CustomIgnoreGlobs;
+
         // One Task.Run around the whole walk, not one per file. The enumeration is synchronous
         // git object reads plus regex matching — CPU-bound from end to end — and it holds the git
         // repository open for its duration, so it has to run as a single unit.
         var report = await Task.Run(
             () => CodeHealthReportFactory.Build(
-                gitHubService.EnumerateSourceFiles(repositoryPath, newest.CommitSha, extensions)),
+                gitHubService.EnumerateSourceFiles(repositoryPath, newest.CommitSha, preferences.FileExtensions),
+                preferences.CountBraceOnlyLines),
             cancellationToken);
 
         report.RepositoryId = repository.Id;
@@ -85,7 +92,7 @@ public sealed class GetCodeHealthQueryHandler(
         report.CommitDate = newest.CommitDate;
 
         if (hasClone)
-            await snapshotStore.SaveAsync(CodeHealthSnapshotSerializer.ToEntity(request.RepositoryId, newest.CommitSha, report));
+            await snapshotStore.SaveAsync(CodeHealthSnapshotSerializer.ToEntity(request.RepositoryId, newest.CommitSha, report, rulesKey));
 
         logger.LogInformation(
             "Code health for {Owner}/{Name}: {Score} ({Grade}) over {Files} files, "

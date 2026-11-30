@@ -18,7 +18,7 @@ internal static class CodeHealthReportFactory
     /// line-oriented proxies across C# as well would put two maintainability numbers on one
     /// repository, which is exactly the contradiction the combined score exists to remove.</para>
     /// </summary>
-    internal static CodeHealthDto Build(IEnumerable<SourceFile> files)
+    internal static CodeHealthDto Build(IEnumerable<SourceFile> files, bool countBraceOnlyLines = true)
     {
         var analyzer = new CodeMetricsAnalyzer();
         var heuristic = new List<FileMetrics>();
@@ -29,7 +29,7 @@ internal static class CodeHealthReportFactory
             if (IsCSharp(file.Extension))
                 RoslynMetricsAnalyzer.AnalyzeFile(file.Path, file.Content, roslyn);
             else
-                heuristic.Add(analyzer.Analyze(file.Path, file.Extension, file.Content));
+                heuristic.Add(analyzer.Analyze(file.Path, file.Extension, file.Content, countBraceOnlyLines));
         }
 
         var report = CodeHealthScoring.Build(heuristic);

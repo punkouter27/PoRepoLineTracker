@@ -29,7 +29,8 @@ public sealed class GetCodeHealthTrendQueryHandler(
     IGitHubService gitHubService,
     IUserPreferencesService userPreferencesService,
     ICodeHealthSnapshotStore snapshotStore,
-    ILogger<GetCodeHealthTrendQueryHandler> logger)
+    ILogger<GetCodeHealthTrendQueryHandler> logger,
+    FileIgnoreFilter? fileIgnoreFilter = null)
 {
     /// <summary>
     /// Most points on the line. Monthly up to four years of history; beyond that the boundaries are
@@ -70,9 +71,9 @@ public sealed class GetCodeHealthTrendQueryHandler(
         var repositoryPath = gitHubService.ResolveRepositoryPath(repository.LocalPath);
         var hasClone = !string.IsNullOrWhiteSpace(repositoryPath) && Directory.Exists(repositoryPath);
 
-        var extensions = repository.UserId != UserId.Empty
-            ? await userPreferencesService.GetFileExtensionsAsync(repository.UserId)
-            : UserPreferences.DefaultFileExtensions;
+        var preferences = await CountingRules.PreferencesForAsync(userPreferencesService, repository);
+        var rulesKey = CountingRules.Signature(preferences);
+        if (fileIgnoreFilter is not null) fileIgnoreFilter.CustomIgnoreGlobs = preferences.CustomIgnoreGlobs;
 
         var points = new List<CodeHealthTrendPointDto>(months.Count);
         var computed = 0;
@@ -81,7 +82,10 @@ public sealed class GetCodeHealthTrendQueryHandler(
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (memo.TryGetValue(commit.CommitSha, out var cachedSnapshot))
+            // Measured under other rules or settings: re-measured when the clone is here,
+            // still plotted when it is not.
+            if (memo.TryGetValue(commit.CommitSha, out var cachedSnapshot)
+                && (cachedSnapshot.RulesKey == rulesKey || !hasClone))
             {
                 points.Add(ToPoint(month, cachedSnapshot));
                 continue;
@@ -95,12 +99,13 @@ public sealed class GetCodeHealthTrendQueryHandler(
             {
                 var report = await Task.Run(
                     () => CodeHealthReportFactory.Build(
-                        gitHubService.EnumerateSourceFiles(repositoryPath, commit.CommitSha, extensions)),
+                        gitHubService.EnumerateSourceFiles(repositoryPath, commit.CommitSha, preferences.FileExtensions),
+                        preferences.CountBraceOnlyLines),
                     cancellationToken);
 
                 report.CommitDate = commit.CommitDate;
 
-                var entity = CodeHealthSnapshotSerializer.ToEntity(request.RepositoryId, commit.CommitSha, report);
+                var entity = CodeHealthSnapshotSerializer.ToEntity(request.RepositoryId, commit.CommitSha, report, rulesKey);
                 await snapshotStore.SaveAsync(entity);
                 computed++;
 

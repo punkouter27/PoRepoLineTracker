@@ -43,6 +43,27 @@ public class CodeMetricsAnalyzerTests
         block.CodeLines.Should().Be(1);
     }
 
+    /// <summary>
+    /// The scanner shared with the line totals: a docstring is commentary, a keyword inside one or
+    /// inside a string is not a branch, and brace-only lines follow the owner's setting.
+    /// </summary>
+    [Fact]
+    public void SharesTheLineTotalsRules_DocstringsStringsAndBraces()
+    {
+        var python = Analyze("def f(x):\n    \"\"\"Return 1 if x or 2.\n    if anything\n    \"\"\"\n    return 1\n", ".py");
+        python.CommentLines.Should().Be(3);
+        python.CodeLines.Should().Be(2);
+        python.CyclomaticComplexity.Should().Be(1, "if/or inside the docstring are prose");
+
+        Analyze("var m = \"if a && b\";\n").CyclomaticComplexity.Should().Be(1, "a string's text is not a condition");
+
+        const string braces = "class A\n{\n    void M() { }\n}";
+        _sut.Analyze("A.ts", ".ts", braces).CodeLines.Should().Be(4);
+        var without = _sut.Analyze("A.ts", ".ts", braces, countBraceOnlyLines: false);
+        without.CodeLines.Should().Be(2);
+        without.BlankLines.Should().Be(2);
+    }
+
     [Fact]
     public void CalculatesComplexity_AcrossLanguagesAndIgnoresComments()
     {

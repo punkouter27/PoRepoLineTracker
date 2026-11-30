@@ -37,7 +37,7 @@ internal static class CodeHealthSnapshotSerializer
         }
     }
 
-    internal static CodeHealthSnapshotEntity ToEntity(RepositoryId repositoryId, string commitSha, CodeHealthDto report)
+    internal static CodeHealthSnapshotEntity ToEntity(RepositoryId repositoryId, string commitSha, CodeHealthDto report, string? rulesKey = null)
     {
         var entity = new CodeHealthSnapshotEntity
         {
@@ -58,7 +58,8 @@ internal static class CodeHealthSnapshotSerializer
             LinesOfExecutableCode = report.Metrics?.LinesOfExecutableCode ?? 0,
             HeuristicScore = report.Score,
             FilesAnalyzed = report.FilesAnalyzed,
-            MeasuredUtc = DateTime.UtcNow
+            MeasuredUtc = DateTime.UtcNow,
+            RulesKey = rulesKey
         };
 
         var json = JsonSerializer.Serialize(report, AppJsonSerializerContext.Default.CodeHealthDto);
