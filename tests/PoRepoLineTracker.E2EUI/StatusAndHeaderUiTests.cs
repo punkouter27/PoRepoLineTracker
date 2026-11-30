@@ -81,8 +81,11 @@ public sealed class StatusAndHeaderUiTests
         box.X.Should().BeGreaterThan(size.Width / 2f, "upper-right, with the session controls");
 
         await link.ClickAsync();
-        await page.WaitForURLAsync("**/settings", new PageWaitForURLOptions { Timeout = 15000 });
+        // The heading, not WaitForURL: a click that lands before Blazor takes over links starts a full load while
+        // Blazor's own pushState may also run, and WaitForURL could miss the change it raced (seen on a phone viewport:
+        // the page WAS on /settings with its h1 drawn, and the wait still timed out).
         await page.WaitForSelectorAsync("h1:has-text('Settings')", new PageWaitForSelectorOptions { Timeout = 15000 });
+        new Uri(page.Url).AbsolutePath.Should().Be("/settings");
     }
 
     /// <summary>

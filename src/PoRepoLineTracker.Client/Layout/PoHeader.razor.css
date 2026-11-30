@@ -9,7 +9,7 @@
     color: #fff !important; /* on the green --success-color badge in both themes */
 }
 
-/* A phone keeps the whole name: the gap and the mark give way first. */
+/* On a phone the gap and the mark tighten first; past that the name ends in an ellipsis (po-tokens.css). */
 @media (max-width: 480px) {
     .po-header__title {
         gap: var(--po-space-1);

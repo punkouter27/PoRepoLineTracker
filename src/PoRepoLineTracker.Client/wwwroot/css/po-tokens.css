@@ -190,6 +190,8 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
   min-width: 0;
 }
 .po-header__email {
+  display: inline-block; /* an inline span ignores max-width, so the ellipsis never happened */
+  vertical-align: middle;
   max-width: 28ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -305,4 +307,14 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
 @media (max-width: 640px) {
   .po-header__search { padding: 0; width: 40px; }
   .po-header__search-hint { display: none; }
+}
+/* A 390px phone cannot hold the name, the email, the switcher and the gear on one row: the email and gear keep
+   their upper-right place, the name gives way with an ellipsis, and the switcher (a keyboard shortcut at heart;
+   the bottom bar covers phone navigation) and the account menu's chevron step aside. */
+@media (max-width: 480px) {
+  .po-header__title { flex: 1 1 auto; overflow: hidden; }
+  .po-header__title > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .po-header__search { display: none; }
+  .po-account-menu .rz-navigation-item-icon-children { display: none; }
+  .po-account-menu .rz-navigation-item-link { padding: 4px; }
 }
