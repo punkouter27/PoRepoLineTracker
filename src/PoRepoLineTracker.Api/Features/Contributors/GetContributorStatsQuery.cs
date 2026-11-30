@@ -33,15 +33,15 @@ public class GetContributorStatsQueryHandler
         _logger.LogInformation("Found {Count} commits in date range for contributor analysis", filteredCommits.Count);
 
         // Get total lines for percentage calculation
-        var totalLines = filteredCommits.Sum(c => c.LinesAdded);
+        var totalLines = filteredCommits.Sum(c => c.ActivityLinesAdded);
 
         // Group by author
         var groupedByAuthor = filteredCommits
             .GroupBy(c => new { AuthorName = c.AuthorDisplayName, AuthorEmail = c.AuthorEmail })
             .Select(g =>
             {
-                var authorTotalLines = g.Sum(c => c.LinesAdded);
-                var authorTotalRemoved = g.Sum(c => c.LinesRemoved);
+                var authorTotalLines = g.Sum(c => c.ActivityLinesAdded);
+                var authorTotalRemoved = g.Sum(c => c.ActivityLinesRemoved);
 
                 // Daily breakdown for chart
                 var dailyHistory = g
@@ -49,7 +49,7 @@ public class GetContributorStatsQueryHandler
                     .Select(dg => new DailyContributorStatsDto
                     {
                         Date = dg.Key,
-                        LinesAdded = dg.Sum(c => c.LinesAdded),
+                        LinesAdded = dg.Sum(c => c.ActivityLinesAdded),
                         Commits = dg.Count()
                     })
                     .OrderBy(d => d.Date)

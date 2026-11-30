@@ -24,7 +24,22 @@ public class FileIgnoreFilter
     private readonly HashSet<string> _bundledAssetPrefixes;
     private readonly HashSet<string> _directoryPatterns;
     private readonly HashSet<string> _rootOnlyDirectoryNames;
-    private const string MigrationFolder = "migrations/";
+    private const string MigrationFolder = "/migrations/";
+
+    // jquery.js, jquery-3.7.1.js, jquery.validate.unobtrusive.js, bootstrap.bundle.js,
+    // bootstrap-grid.css: the library's own file names, which the old substring rule was after.
+    // Anchored at the start of the name, so StorageBootstrap.cs and fxBootstrap.js are untouched.
+    private static readonly Regex VendoredLibraryFile =
+        new(@"^(jquery|bootstrap)([.-][a-z0-9.-]*)?\.(js|css)$", RegexOptions.Compiled);
+
+    private static readonly Regex NumberedMigrationFile = new(@"^\d{4,}_", RegexOptions.Compiled);
+
+    private static bool IsGeneratedMigration(string nameLower, string normalizedPath)
+    {
+        var path = "/" + normalizedPath;
+        var inMigrations = path.Contains(MigrationFolder, StringComparison.Ordinal);
+        return inMigrations && (NumberedMigrationFile.IsMatch(nameLower) || nameLower.EndsWith("modelsnapshot.cs", StringComparison.Ordinal));
+    }
     private static readonly string[] GeneratedPathFragments =
     [
         "/_framework/",
@@ -77,11 +92,12 @@ public class FileIgnoreFilter
     {
         _logger = logger;
 
-        // Exact file names to ignore (case-insensitive)
+        // Exact file names to ignore (case-insensitive). Reference.cs is a WCF/ASMX service
+        // reference proxy, always generated under that exact name.
         _exactFileNames =
         [
             "packages.config", "package-lock.json", "yarn.lock",
-            "paket.lock", "paket.dependencies", "launchsettings.json"
+            "paket.lock", "paket.dependencies", "launchsettings.json", "reference.cs"
         ];
 
         // Extension suffixes to ignore
@@ -101,10 +117,13 @@ public class FileIgnoreFilter
             ".resources"
         ];
 
-        // File name patterns to ignore (contains match)
+        // File name patterns to ignore (contains match). Only names no hand-written file would
+        // carry: "bootstrap", "jquery" and "assemblyinfo" used to be here too, and as substrings
+        // they dropped real code — Systems_StatusHudBootstrap.cs, SecretsBootstrap.cs, a Unity
+        // assembly's hand-written Agent_AssemblyInfo.cs. Those are now matched exactly, below.
         _filePatterns =
         [
-            "reference.cs", "temporarygeneratedfile", "assemblyinfo", "jquery", "bootstrap"
+            "temporarygeneratedfile"
         ];
 
         // Known third-party bundle file prefixes that are commonly committed into repos.
@@ -122,8 +141,12 @@ public class FileIgnoreFilter
         // so "packages/" cannot be tripped by a folder called "mypackages".
         _directoryPatterns =
         [
-            // Build output / IDE
-            "bin/", "obj/", "debug/", "release/", ".vs/", ".vscode/", ".idea/", ".git/",
+            // Build output / IDE. Debug/ and Release/ are NOT matched at any depth: they are
+            // ordinary folder names in game code (Source/MyGame/Debug/DebugDraw.cpp), and the
+            // build output they also name sits under bin/ or obj/ — already pruned — or under a
+            // platform folder, listed here, or at the root (_rootOnlyDirectoryNames).
+            "bin/", "obj/", ".vs/", ".vscode/", ".idea/", ".git/",
+            "x64/debug/", "x64/release/", "win32/debug/", "win32/release/",
 
             // JavaScript
             "node_modules/", "bower_components/", "jspm_packages/", "typings/", "wwwroot/lib/",
@@ -151,6 +174,9 @@ public class FileIgnoreFilter
             // those names are too generic to blanket-match, and live in _rootOnlyDirectoryNames.
             "assets/plugins/", "assets/thirdparty/", "assets/third-party/",
             "assets/standard assets/", "assets/standardassets/",
+            // Samples imported from a package by the Package Manager always land here, and
+            // TextMesh Pro's own folder is imported wholesale by the editor.
+            "assets/samples/", "assets/textmesh pro/",
 
             // Ruby / Rust
             ".bundle/", "vendor/bundle/", "target/debug/", "target/release/",
@@ -163,7 +189,7 @@ public class FileIgnoreFilter
         // Restricting them to depth 0 gets the common case without risking a folder of real source.
         _rootOnlyDirectoryNames =
         [
-            "library", "temp", "logs", "builds", "build", "obj", "dist",
+            "library", "temp", "logs", "builds", "build", "obj", "dist", "debug", "release",
             "usersettings", "memorycaptures", "recordings",
             // Unreal's Saved/ (logs, autosaves, local config): a real source folder could be
             // called that deeper in a tree, so only at the root.
@@ -230,9 +256,19 @@ public class FileIgnoreFilter
             return true;
         }
 
-        if (IsBundledAssetFile(nameLower))
+        if (IsBundledAssetFile(nameLower) || VendoredLibraryFile.IsMatch(nameLower))
         {
             _logger.LogDebug("Ignoring bundled asset file: {FileName}", fileName);
+            return true;
+        }
+
+        // The SDK-style generated Foo.AssemblyInfo.cs lives in obj/ (already pruned); the classic
+        // one is Properties/AssemblyInfo.cs, a template nobody writes. Any other AssemblyInfo.cs
+        // — a test project's [assembly: …] attributes, a Unity assembly's — is hand-written.
+        if (normalizedPath.EndsWith("properties/assemblyinfo.cs", StringComparison.Ordinal)
+            || (nameLower.EndsWith(".assemblyinfo.cs", StringComparison.Ordinal)))
+        {
+            _logger.LogDebug("Ignoring generated assembly info: {FilePath}", filePath);
             return true;
         }
 
@@ -242,8 +278,11 @@ public class FileIgnoreFilter
             return true;
         }
 
-        // Migration folder check
-        if (normalizedPath.Contains(MigrationFolder, StringComparison.OrdinalIgnoreCase))
+        // Migrations: only what a tool wrote. EF Core (20231001120000_Init.cs, its .Designer.cs,
+        // the ModelSnapshot) and Django (0001_initial.py) both name files with a numeric prefix
+        // inside a "Migrations" folder. This used to match "migrations/" as a substring of the
+        // path, which also took out DataMigrations/ and hand-written helpers beside the output.
+        if (IsGeneratedMigration(nameLower, normalizedPath))
         {
             _logger.LogDebug("Ignoring migration file: {FileName}", fileName);
             return true;
@@ -295,9 +334,16 @@ public class FileIgnoreFilter
     /// author named themselves. Those are identified by what they CONTAIN — a licence, a
     /// <c>.github</c> directory, a <c>.gitmodules</c> file — which needs the child names.
     /// </remarks>
-    public bool ShouldIgnoreDirectory(string directoryPath, IEnumerable<string> entryNames)
+    public bool ShouldIgnoreDirectory(string directoryPath, IEnumerable<string> entryNames, Func<string, string?>? readFile = null)
     {
         if (ShouldIgnoreDirectory(directoryPath)) return true;
+
+        entryNames = entryNames as IReadOnlyCollection<string> ?? entryNames.ToList();
+        if (readFile is not null && IsMarketplacePlugin(directoryPath, entryNames, readFile))
+        {
+            _logger.LogInformation("Ignoring marketplace plugin {DirectoryPath}: its .uplugin names a store listing", directoryPath);
+            return true;
+        }
 
         // Only ever true below the repository root: the root is SUPPOSED to carry a licence and a
         // .github folder. It is a nested copy of one that means vendored code.
@@ -325,6 +371,42 @@ public class FileIgnoreFilter
         if (normalized.Length == 0) return false;
 
         return MatchedRootMarkers(entryNames).Count >= RepositoryRootMarkerThreshold;
+    }
+
+    /// <summary>
+    /// An Unreal plugin bought or downloaded from a store: its descriptor (Name.uplugin, JSON)
+    /// carries a non-empty "MarketplaceURL" or "FabURL". A plugin the author wrote has neither.
+    /// Only the descriptor is read, and only for a directory that has one.
+    /// </summary>
+    private static bool IsMarketplacePlugin(string directoryPath, IEnumerable<string> entryNames, Func<string, string?> readFile)
+    {
+        if (NormalizePath(directoryPath).Trim('/').Length == 0) return false;
+
+        var descriptor = entryNames.FirstOrDefault(n => n.EndsWith(".uplugin", StringComparison.OrdinalIgnoreCase));
+        if (descriptor is null || readFile(descriptor) is not { } json) return false;
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json, new System.Text.Json.JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip
+            });
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+            foreach (var property in doc.RootElement.EnumerateObject())
+            {
+                if ((property.NameEquals("MarketplaceURL") || property.NameEquals("FabURL"))
+                    && property.Value.ValueKind == System.Text.Json.JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(property.Value.GetString()))
+                    return true;
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // A descriptor that does not parse is not evidence either way: count the plugin.
+        }
+
+        return false;
     }
 
     private static List<string> MatchedRootMarkers(IEnumerable<string> entryNames) =>

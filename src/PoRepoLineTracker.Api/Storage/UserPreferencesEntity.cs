@@ -41,6 +41,12 @@ public class UserPreferencesEntity : ITableEntity
     /// </summary>
     public int DefaultsVersion { get; set; }
 
+    /// <summary>
+    /// Stored inverted so a row written before the setting existed reads as the default
+    /// (brace-only lines counted): a missing property is false.
+    /// </summary>
+    public bool ExcludeBraceOnlyLines { get; set; }
+
     public UserPreferencesEntity() { }
 
     public UserPreferencesEntity(PoRepoLineTracker.Shared.Domain.UserPreferences prefs)
@@ -51,6 +57,7 @@ public class UserPreferencesEntity : ITableEntity
         FileExtensions = string.Join(",", prefs.FileExtensions);
         CustomIgnoreGlobs = string.Join(";", prefs.CustomIgnoreGlobs ?? []);
         LastUpdated = prefs.LastUpdated;
+        ExcludeBraceOnlyLines = !prefs.CountBraceOnlyLines;
     }
 
     public PoRepoLineTracker.Shared.Domain.UserPreferences ToDomainModel()
@@ -64,7 +71,8 @@ public class UserPreferencesEntity : ITableEntity
             CustomIgnoreGlobs = string.IsNullOrEmpty(CustomIgnoreGlobs)
                 ? []
                 : CustomIgnoreGlobs.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-            LastUpdated = LastUpdated
+            LastUpdated = LastUpdated,
+            CountBraceOnlyLines = !ExcludeBraceOnlyLines
         };
     }
 }

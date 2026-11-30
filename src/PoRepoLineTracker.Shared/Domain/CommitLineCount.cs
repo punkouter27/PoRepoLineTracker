@@ -20,6 +20,20 @@ public class CommitLineCount
     public Dictionary<string, int>? BlankLinesByFileType { get; set; }
 
     /// <summary>
+    /// The owner marked this commit as an import (a vendored library, an asset drop, code moved in
+    /// from elsewhere): its lines stay in the repository's total, but it is left out of activity
+    /// figures (lines added, contributors, punchcard, year in review). Stored apart from the
+    /// commit row, so a re-analysis keeps it; set when commits are loaded.
+    /// </summary>
+    public bool IsImport { get; set; }
+
+    /// <summary>Lines added as activity: zero for an <see cref="IsImport"/> commit.</summary>
+    public int ActivityLinesAdded => IsImport ? 0 : LinesAdded;
+
+    /// <summary>Lines removed as activity: zero for an <see cref="IsImport"/> commit.</summary>
+    public int ActivityLinesRemoved => IsImport ? 0 : LinesRemoved;
+
+    /// <summary>
     /// Author name from the commit.
     /// </summary>
     public string AuthorName { get; set; } = string.Empty;

@@ -145,6 +145,7 @@ public class AnalyzeRepositoryCommitsCommandHandler
                 if (userPrefs != null)
                 {
                     fileExtensionsToCount = userPrefs.FileExtensions;
+                    _gitHubService.CountBraceOnlyLines = userPrefs.CountBraceOnlyLines;
                     if (_fileIgnoreFilter != null)
                     {
                         _fileIgnoreFilter.CustomIgnoreGlobs = userPrefs.CustomIgnoreGlobs;

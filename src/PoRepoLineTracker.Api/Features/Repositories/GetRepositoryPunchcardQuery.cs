@@ -47,11 +47,11 @@ public class GetRepositoryPunchcardQueryHandler
 
             if (grid.TryGetValue(key, out var current))
             {
-                grid[key] = (current.Commits + 1, current.Added + c.LinesAdded, current.Removed + c.LinesRemoved);
+                grid[key] = (current.Commits + 1, current.Added + c.ActivityLinesAdded, current.Removed + c.ActivityLinesRemoved);
             }
             else
             {
-                grid[key] = (1, c.LinesAdded, c.LinesRemoved);
+                grid[key] = (1, c.ActivityLinesAdded, c.ActivityLinesRemoved);
             }
         }
 

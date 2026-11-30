@@ -195,7 +195,7 @@ public sealed class GitHubServiceCountingTests : IDisposable
 
         public int ReadsOf(string content) => _read.Count(c => c == content);
 
-        public override async Task<LineBreakdown> CountBreakdownAsync(Stream stream)
+        public override async Task<LineBreakdown> CountBreakdownAsync(Stream stream, bool countBraceOnlyLines = true)
         {
             using var reader = new StreamReader(stream);
             var content = await reader.ReadToEndAsync();

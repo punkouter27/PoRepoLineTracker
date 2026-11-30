@@ -93,6 +93,7 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(List<PortfolioExportRowDto>))]
 [JsonSerializable(typeof(AccountDeletedDto))]
 [JsonSerializable(typeof(RepositoryVisibilityDto))]
+[JsonSerializable(typeof(CommitImportMarkDto))]
 [JsonSerializable(typeof(YearInReviewDto))]
 [JsonSerializable(typeof(HotspotsDto))]
 [JsonSerializable(typeof(HotspotFileDto))]

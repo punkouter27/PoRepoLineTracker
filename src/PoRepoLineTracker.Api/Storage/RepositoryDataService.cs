@@ -183,6 +183,11 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         {
             commitLineCounts.Add(entity.ToDomainModel());
         }
+
+        var imports = await GetImportMarksAsync(repositoryId);
+        if (imports.Count > 0)
+            foreach (var commit in commitLineCounts)
+                commit.IsImport = imports.Contains(commit.CommitSha);
         _logger.LogInformation("Found {Count} commit line counts for repository {RepositoryId}.", commitLineCounts.Count, repositoryId);
         return commitLineCounts;
     }
@@ -234,13 +239,55 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         }
     }
 
+    // ── Import marks ─────────────────────────────────────────────────────────────────────────
+    //
+    // Rows in the commit table under their own partition, "import_<repositoryId>", keyed by the
+    // full SHA. Not a column on the commit row: a full re-analysis deletes the repository's
+    // partition and writes every commit again, which would silently drop the owner's choice.
+
+    private static string ImportPartition(RepositoryId repositoryId) => $"import_{repositoryId}";
+
+    private async Task<HashSet<string>> GetImportMarksAsync(RepositoryId repositoryId)
+    {
+        var partition = ImportPartition(repositoryId);
+        var marks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await foreach (var entity in _commitLineCountTableClient.QueryAsync<TableEntity>(e => e.PartitionKey == partition, select: ["RowKey"]))
+            marks.Add(entity.RowKey);
+        return marks;
+    }
+
+    public async Task SetImportMarkAsync(RepositoryId repositoryId, string commitSha, bool isImport)
+    {
+        await EnsureTablesExistAsync();
+        if (isImport)
+            await _commitLineCountTableClient.UpsertEntityAsync(new TableEntity(ImportPartition(repositoryId), commitSha), TableUpdateMode.Replace);
+        else
+        {
+            try
+            {
+                await _commitLineCountTableClient.DeleteEntityAsync(ImportPartition(repositoryId), commitSha, ETag.All);
+            }
+            catch (RequestFailedException ex) when (ex.Status == 404)
+            {
+                // Not marked: already the state asked for.
+            }
+        }
+    }
+
+    private async Task DeleteImportMarksAsync(RepositoryId repositoryId)
+    {
+        foreach (var sha in await GetImportMarksAsync(repositoryId))
+            await _commitLineCountTableClient.DeleteEntityAsync(ImportPartition(repositoryId), sha, ETag.All);
+    }
+
     public async Task DeleteRepositoryAsync(RepositoryId repositoryId)
     {
         await EnsureTablesExistAsync();
         _logger.LogInformation("Deleting repository {RepositoryId} and all associated data from Table Storage.", repositoryId);
 
-        // First, delete all commit line counts for this repository
+        // First, delete all commit line counts for this repository, and its import marks
         await DeleteCommitLineCountsForRepositoryAsync(repositoryId);
+        await DeleteImportMarksAsync(repositoryId);
 
         // Then, find and delete the repository entity
         try
@@ -349,6 +396,7 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
             foreach (var repo in repositories)
             {
                 await DeleteCommitLineCountsForRepositoryAsync(repo.Id);
+                await DeleteImportMarksAsync(repo.Id);
             }
 
             await RemoveRepositoryEntitiesAsync(entities, userId);

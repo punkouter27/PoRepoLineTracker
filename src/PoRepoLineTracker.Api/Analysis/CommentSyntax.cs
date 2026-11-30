@@ -36,12 +36,15 @@ public sealed record CommentSyntax(string? LinePrefix, (string Start, string End
     [
         // C-style: // line comments, /* */ blocks.
         ([".cs", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
-          ".cpp", ".h", ".hpp", ".cc", ".cxx", ".inl", ".c"], new CommentSyntax("//", ("/*", "*/"))),
+          ".cpp", ".h", ".hpp", ".cc", ".cxx", ".inl", ".c",
+          // Shaders: Unity ShaderLab and HLSL includes/compute, Unreal .usf/.ush, GLSL, WGSL.
+          ".shader", ".hlsl", ".hlsli", ".cginc", ".compute", ".usf", ".ush", ".glsl", ".wgsl"], new CommentSyntax("//", ("/*", "*/"))),
 
         // CSS has NO line-comment syntax — only /* */. Registered with "//" it truncated every
         // line from the first "//" onward, so `url(https://…)` lost its tail and a line holding
         // nothing else counted as blank.
-        ([".css"], new CommentSyntax(null, ("/*", "*/"))),
+        // Unity UI Toolkit's .uss is CSS, comments and all.
+        ([".css", ".uss"], new CommentSyntax(null, ("/*", "*/"))),
 
         // Sass and Less DO have "//", unlike plain CSS. Same blocks, different line rule — which
         // is precisely why they cannot share an entry with .css.
@@ -49,7 +52,7 @@ public sealed record CommentSyntax(string? LinePrefix, (string Start, string End
 
         // Markup: <!-- --> only. Razor's own comments are @* *@; "//" is not one, so a line
         // carrying an href or an xmlns used to be cut short.
-        ([".razor", ".cshtml", ".html", ".xaml", ".csproj"], new CommentSyntax(null, ("<!--", "-->"), QuotedStrings: false)),
+        ([".razor", ".cshtml", ".html", ".xaml", ".csproj", ".uxml"], new CommentSyntax(null, ("<!--", "-->"), QuotedStrings: false)),
 
         ([".py"], new CommentSyntax("#", null)),
 

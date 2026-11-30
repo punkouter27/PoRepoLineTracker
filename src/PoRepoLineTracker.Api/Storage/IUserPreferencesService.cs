@@ -25,8 +25,12 @@ public interface IUserPreferencesService
     Task DeletePreferencesAsync(UserId userId);
 
     /// <summary>
-    /// Adds <paramref name="added"/> to the user's saved list once per <paramref name="version"/>,
-    /// creating the row (from the defaults) if there is none. False when already at that version.
+    /// Applies each step newer than the user's stored defaults version, once: its types are added
+    /// to and removed from the saved list. Creates the row (from the current defaults) if there is
+    /// none. False when every step was already applied.
     /// </summary>
-    Task<bool> UpgradeDefaultsAsync(UserId userId, int version, IReadOnlyList<string> added);
+    Task<bool> UpgradeDefaultsAsync(UserId userId, IReadOnlyList<DefaultsStep> steps);
 }
+
+/// <summary>One change to the default file types, applied once to lists saved before it.</summary>
+public sealed record DefaultsStep(int Version, IReadOnlyList<string> Added, IReadOnlyList<string> Removed);

@@ -15,6 +15,9 @@ public sealed class GitHubService : IGitHubService, IDisposable
     private readonly GitClient _gitClient;
     private readonly FileIgnoreFilter _fileIgnoreFilter;
 
+    /// <inheritdoc />
+    public bool CountBraceOnlyLines { get; set; } = true;
+
     /// <summary>
     /// Per-analysis memos, keyed by git object id. Safe to hold on the instance because this
     /// service is scoped and an analysis run owns its scope — see CountTreeAsync for what they buy
@@ -271,7 +274,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
 
                 if (subTree is null
                         ? _fileIgnoreFilter.ShouldIgnoreDirectory(entryPath)
-                        : _fileIgnoreFilter.ShouldIgnoreDirectory(entryPath, subTree.Entries.Select(e => e.Name)))
+                        : _fileIgnoreFilter.ShouldIgnoreDirectory(entryPath, subTree.Entries.Select(e => e.Name), ReadEntry(reader, subTree)))
                 {
                     continue;
                 }
@@ -304,6 +307,15 @@ public sealed class GitHubService : IGitHubService, IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Reads a file of <paramref name="tree"/> by name, for the ignore filter's content checks (an
+    /// Unreal plugin's .uplugin). Null when there is no such file.
+    /// </summary>
+    private static Func<string, string?> ReadEntry(GitObjectReader reader, GitTree tree) => name =>
+        tree.Entries.FirstOrDefault(e => e.IsBlob && e.Name == name) is { } entry && reader.ReadBlob(entry.Sha) is { } bytes
+            ? Encoding.UTF8.GetString(bytes)
+            : null;
 
     /// <summary>
     /// Line counts for one tree, memoised on the tree's own object id.
@@ -348,7 +360,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
 
                 if (subTree is null
                         ? _fileIgnoreFilter.ShouldIgnoreDirectory(entryPath)
-                        : _fileIgnoreFilter.ShouldIgnoreDirectory(entryPath, subTree.Entries.Select(e => e.Name)))
+                        : _fileIgnoreFilter.ShouldIgnoreDirectory(entryPath, subTree.Entries.Select(e => e.Name), ReadEntry(reader, subTree)))
                 {
                     continue;
                 }
@@ -414,7 +426,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
         }
 
         using var contentStream = new MemoryStream(content, writable: false);
-        var lines = await lineCounter.CountBreakdownAsync(contentStream);
+        var lines = await lineCounter.CountBreakdownAsync(contentStream, CountBraceOnlyLines);
 
         Memoise(_blobLineCounts, cacheKey, lines);
         return lines;
@@ -450,13 +462,14 @@ public sealed class GitHubService : IGitHubService, IDisposable
     /// but the caller can change their settings between two repositories of the same import, and
     /// returning the previous answer would make the new setting appear to have done nothing.</para>
     ///
-    /// <para>The signature includes the custom ignore globs for the same reason: they change
-    /// which files are counted.</para>
+    /// <para>The signature includes the custom ignore globs and the brace-only setting for the
+    /// same reason: they change which files, and which lines, are counted.</para>
     /// </summary>
     private void InvalidateCachesIfExtensionsChanged(HashSet<string> extensionsToCount)
     {
         var signature = string.Join(',', extensionsToCount.OrderBy(e => e, StringComparer.OrdinalIgnoreCase))
-                        + '|' + string.Join(';', _fileIgnoreFilter.CustomIgnoreGlobs);
+                        + '|' + string.Join(';', _fileIgnoreFilter.CustomIgnoreGlobs)
+                        + '|' + CountBraceOnlyLines;
         if (signature == _memoExtensionSignature) return;
 
         _treeLineCounts.Clear();

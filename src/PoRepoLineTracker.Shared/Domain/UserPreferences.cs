@@ -29,8 +29,9 @@ public record UserPreferences
     /// </summary>
     public static List<string> DefaultFileExtensions =>
     [
-        // .NET server / Razor
-        ".cs", ".razor", ".cshtml", ".xaml", ".csproj",
+        // .NET server / Razor. Not .csproj: a project file is build configuration, and it was
+        // counted as code until defaults v2 (DefaultsUpgrade) took it out.
+        ".cs", ".razor", ".cshtml", ".xaml",
         // Modern JS/TS frontend
         ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs",
         // Web markup & styling
@@ -38,8 +39,17 @@ public record UserPreferences
         // Python
         ".py",
         // C and C++ (Unreal Engine projects; see FileIgnoreFilter for the folders it skips)
-        ".cpp", ".h", ".hpp", ".cc", ".cxx", ".inl", ".c"
+        ".cpp", ".h", ".hpp", ".cc", ".cxx", ".inl", ".c",
+        // Shaders and UI markup (Unity ShaderLab/HLSL and UI Toolkit, Unreal .usf/.ush)
+        ".shader", ".hlsl", ".cginc", ".compute", ".usf", ".ush", ".uss", ".uxml"
     ];
+
+    /// <summary>
+    /// Whether a line holding nothing but braces and closing punctuation (<c>}</c>, <c>});</c>)
+    /// counts as code. On by default (the long-standing figure); off puts C#/C++ on the same
+    /// footing as Python, which has no such lines. Changing it needs a re-analysis.
+    /// </summary>
+    public bool CountBraceOnlyLines { get; init; } = true;
 
     /// <summary>
     /// When the preferences were last updated.

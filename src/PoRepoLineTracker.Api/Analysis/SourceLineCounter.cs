@@ -99,12 +99,21 @@ namespace PoRepoLineTracker.Api.Analysis
         /// <summary>The code-line count alone — what every "lines" figure in the app means.</summary>
         public async Task<int> CountLinesAsync(Stream stream) => (await CountBreakdownAsync(stream)).Code;
 
-        public virtual async Task<LineBreakdown> CountBreakdownAsync(Stream stream)
+        /// <param name="stream">The file's content.</param>
+        /// <param name="countBraceOnlyLines">
+        /// When false, a line holding nothing but braces and closing punctuation (<c>}</c>, <c>{</c>,
+        /// <c>});</c>) is filed with the blank lines instead of the code. A C# or C++ file spends
+        /// roughly one line in six on these, Python none, so leaving them out puts brace and
+        /// indentation languages on the same footing. A user preference; counted by default.
+        /// </param>
+        public virtual async Task<LineBreakdown> CountBreakdownAsync(Stream stream, bool countBraceOnlyLines = true)
         {
             using var reader = new StreamReader(stream);
             var inBlockComment = false;
             int code = 0, comment = 0, blank = 0;
             var markerLinesScanned = 0;
+            var copyrightNotices = 0;
+            var bundle = false;
 
             string? line;
             while ((line = await reader.ReadLineAsync()) != null)
@@ -112,20 +121,58 @@ namespace PoRepoLineTracker.Api.Analysis
                 if (markerLinesScanned < GeneratedMarkerScanLines)
                 {
                     markerLinesScanned++;
-                    if (ContainsGeneratedMarker(line))
+                    if (ContainsGeneratedMarker(line) || line.Contains("@license", System.StringComparison.OrdinalIgnoreCase))
                     {
-                        // Machine-generated — not code written for the app. Discard the whole file
-                        // rather than whatever was counted so far.
+                        // Machine-generated, or a library carrying its licence banner: not code
+                        // written for the app. Discard the whole file rather than whatever was
+                        // counted so far.
                         return default;
                     }
                 }
 
-                if (string.IsNullOrWhiteSpace(line)) blank++;
-                else if (HasCode(line, ref inBlockComment)) code++;
-                else comment++;
+                // Vendored or bundled code that is not minified by name. Seen in a real
+                // repository: a 14,000-line web-llm.js, one of whose lines was 4.7 million
+                // characters (an embedded wasm binary) and which carried copyright notices from
+                // five projects. Nobody types a line that long, and a file of your own does not
+                // credit three copyright holders.
+                if (line.Length > MaxHandWrittenLineLength) bundle = true;
+                if (IsCopyrightNotice(line)) copyrightNotices++;
+                if (IsScript && (line.Contains("__webpack_require__", System.StringComparison.Ordinal)
+                                 || line.Contains("getDefaultExportFromCjs", System.StringComparison.Ordinal)))
+                    bundle = true;
+
+                if (string.IsNullOrWhiteSpace(line)) { blank++; continue; }
+
+                switch (Classify(line, ref inBlockComment))
+                {
+                    case LineKind.Code: code++; break;
+                    case LineKind.Punctuation when countBraceOnlyLines: code++; break;
+                    case LineKind.Punctuation: blank++; break;
+                    default: comment++; break;
+                }
             }
 
-            return new LineBreakdown(code, comment, blank);
+            return bundle || copyrightNotices >= BundleCopyrightNotices ? default : new LineBreakdown(code, comment, blank);
+        }
+
+        /// <summary>A line no person types: minified code, an inlined binary, a data blob.</summary>
+        private const int MaxHandWrittenLineLength = 5_000;
+
+        /// <summary>Copyright notices from this many places mean several projects bundled into one file.</summary>
+        private const int BundleCopyrightNotices = 3;
+
+        private bool IsScript => FileExtension is ".js" or ".mjs" or ".cjs";
+
+        /// <summary>"Copyright (c) …", "Copyright © …" or "Copyright 2024 …".</summary>
+        private static bool IsCopyrightNotice(string line)
+        {
+            var at = line.IndexOf("copyright", System.StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return false;
+            var rest = line.AsSpan(at + "copyright".Length).TrimStart();
+            return rest.StartsWith("(c)", System.StringComparison.OrdinalIgnoreCase)
+                   || rest.StartsWith("©")
+                   || (rest.Length >= 4 && char.IsAsciiDigit(rest[0]) && char.IsAsciiDigit(rest[1])
+                       && char.IsAsciiDigit(rest[2]) && char.IsAsciiDigit(rest[3]));
         }
 
         private static bool ContainsGeneratedMarker(string line)
@@ -141,19 +188,26 @@ namespace PoRepoLineTracker.Api.Analysis
             // A project's own generator rarely uses the stock phrases above; it writes something
             // like "// GENERATED by tools/gen.py - do not edit." The two words together on one
             // header line are as clear a signal, and neither alone is (a hand-written file may
-            // say "do not edit without …", or mention generated code).
+            // say "do not edit without ...", or mention generated code).
             return line.Contains("generated", System.StringComparison.OrdinalIgnoreCase)
                 && (line.Contains("do not edit", System.StringComparison.OrdinalIgnoreCase)
                     || line.Contains("do not modify", System.StringComparison.OrdinalIgnoreCase));
         }
 
+        private enum LineKind { Comment, Punctuation, Code }
+
+        /// <summary>Characters that only open or close a block: a line of nothing else is structure, not logic.</summary>
+        private static bool IsStructural(char c) => c is '{' or '}' or '(' or ')' or '[' or ']' or ';' or ',';
+
         /// <summary>
-        /// Whether anything but whitespace and comment text is on one physical line, tracking
-        /// whether the line ends inside an unclosed block comment via <paramref name="inBlockComment"/>.
+        /// What survives comment stripping on one physical line: nothing (a comment line), only
+        /// braces and closing punctuation, or code. Tracks whether the line ends inside an
+        /// unclosed block comment via <paramref name="inBlockComment"/>.
         /// </summary>
-        private bool HasCode(string line, ref bool inBlockComment)
+        private LineKind Classify(string line, ref bool inBlockComment)
         {
             var hasCode = false;
+            var hasPunctuation = false;
             var i = 0;
             while (i < line.Length)
             {
@@ -161,13 +215,13 @@ namespace PoRepoLineTracker.Api.Analysis
                 {
                     if (_blockComment is not { } open)
                     {
-                        // No block-comment syntax configured for this extension — nothing to close.
+                        // No block-comment syntax configured for this extension: nothing to close.
                         inBlockComment = false;
                         continue;
                     }
 
                     var endIdx = line.IndexOf(open.End, i, System.StringComparison.Ordinal);
-                    if (endIdx < 0) return hasCode;
+                    if (endIdx < 0) break;
                     i = endIdx + open.End.Length;
                     inBlockComment = false;
                     continue;
@@ -194,13 +248,14 @@ namespace PoRepoLineTracker.Api.Analysis
                 }
 
                 if (_lineCommentPrefix is { } prefix && line.AsSpan(i).StartsWith(prefix, System.StringComparison.Ordinal))
-                    return hasCode;
+                    break;
 
-                if (!char.IsWhiteSpace(c)) hasCode = true;
+                if (IsStructural(c)) hasPunctuation = true;
+                else if (!char.IsWhiteSpace(c)) hasCode = true;
                 i++;
             }
 
-            return hasCode;
+            return hasCode ? LineKind.Code : hasPunctuation ? LineKind.Punctuation : LineKind.Comment;
         }
     }
 

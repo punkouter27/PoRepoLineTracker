@@ -173,8 +173,9 @@
                         <Items>
                             @foreach (var outlier in data.Outliers.OrderByDescending(o => o.CommitDate))
                             {
+                                var current = outlier;
                                 var ratio = outlier.TypicalLinesAdded > 0 ? (double)outlier.LinesAdded / outlier.TypicalLinesAdded : 10;
-                                <RadzenTimelineItem PointStyle="@(ratio >= 20 ? PointStyle.Danger : PointStyle.Warning)"
+                                <RadzenTimelineItem PointStyle="@(outlier.IsImport ? PointStyle.Light : ratio >= 20 ? PointStyle.Danger : PointStyle.Warning)"
                                                     PointSize="@(ratio >= 20 ? PointSize.Medium : PointSize.Small)"
                                                     PointVariant="Variant.Flat">
                                     <LabelContent>
@@ -185,6 +186,16 @@
                                             <a href="@($"/repositories/{outlier.RepositoryId}")">@outlier.Owner/@outlier.Name</a>
                                             <code class="ins-lang__code">@outlier.CommitSha</code>
                                             <span class="ins-outlier__size">+@outlier.LinesAdded.ToString("N0") lines (typical ~@outlier.TypicalLinesAdded.ToString("N0"))</span>
+                                            @if (!string.IsNullOrEmpty(outlier.FullCommitSha))
+                                            {
+                                                <RadzenButton Size="ButtonSize.ExtraSmall" Variant="Variant.Text"
+                                                              ButtonStyle="@(outlier.IsImport ? ButtonStyle.Base : ButtonStyle.Secondary)"
+                                                              Icon="@(outlier.IsImport ? "undo" : "inventory_2")"
+                                                              Text="@(outlier.IsImport ? "Marked as import · undo" : "Mark as import")"
+                                                              IsBusy="@(_marking == outlier.FullCommitSha)"
+                                                              title="An import (a vendored library, an asset drop) keeps its lines in the total but is left out of lines added, contributors and activity"
+                                                              Click="@(() => ToggleImportAsync(current))" />
+                                            }
                                         </div>
                                     </ChildContent>
                                 </RadzenTimelineItem>
@@ -193,8 +204,8 @@
                     </RadzenTimeline>
                     <p class="ins-outliers__hint">
                         These are usually vendored or generated files. Folders that look like a whole vendored
-                        project are already skipped; for anything else, drop its file type from the counted
-                        extensions in <a href="@AppRoutes.Settings">Settings</a> and re-analyze.
+                        project are already skipped. Mark a commit as an import to leave it out of lines added,
+                        contributors and activity; its lines still count in the repository's total.
                     </p>
                 </ChartCard>
             }
@@ -315,6 +326,32 @@
     }
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>The commit whose import mark is being saved, so its button shows busy.</summary>
+    private string? _marking;
+
+    /// <summary>
+    /// Flips a commit's import mark, then reloads: lines added, the activity heatmap and the
+    /// totals above all change with it.
+    /// </summary>
+    private async Task ToggleImportAsync(CommitOutlierDto outlier)
+    {
+        if (_marking is not null) return;
+        _marking = outlier.FullCommitSha;
+        try
+        {
+            await Api.SetCommitImportAsync(outlier.RepositoryId, outlier.FullCommitSha, !outlier.IsImport);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not change the import mark of {Sha}", outlier.FullCommitSha);
+        }
+        finally
+        {
+            _marking = null;
+        }
+    }
 
     private async Task LoadAsync()
     {

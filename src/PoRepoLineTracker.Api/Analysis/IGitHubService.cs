@@ -39,6 +39,12 @@ public interface IGitHubService
         IEnumerable<string>? fileExtensions = null,
         Action<int, int>? onProgress = null);
     /// <summary>Lines per extension at one commit, split into code, comment and blank.</summary>
+    /// <summary>
+    /// Whether brace-only lines count as code (<see cref="UserPreferences.CountBraceOnlyLines"/>),
+    /// set by the analysis from the owner's preferences before counting. True by default.
+    /// </summary>
+    bool CountBraceOnlyLines { get; set; }
+
     Task<Dictionary<string, LineBreakdown>> CountLinesInCommitAsync(string repositoryPath, string commitSha, IEnumerable<string> fileExtensionsToCount);
 
     /// <summary>

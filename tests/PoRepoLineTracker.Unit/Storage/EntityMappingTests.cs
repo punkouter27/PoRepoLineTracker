@@ -127,5 +127,12 @@ public class UserPreferencesEntityTests
         entity.FileExtensions.Should().Be(".cs,.js,.py");
         entity.UserId.Should().Be(prefs.UserId.Value);
         entity.ToDomainModel().FileExtensions.Should().BeEquivalentTo(prefs.FileExtensions);
+
+        // Brace-only lines: stored inverted, so a row from before the setting reads as "counted".
+        empty.ToDomainModel().CountBraceOnlyLines.Should().BeTrue();
+        entity.ExcludeBraceOnlyLines.Should().BeFalse();
+        var off = new UserPreferencesEntity(prefs with { CountBraceOnlyLines = false });
+        off.ExcludeBraceOnlyLines.Should().BeTrue();
+        off.ToDomainModel().CountBraceOnlyLines.Should().BeFalse();
     }
 }

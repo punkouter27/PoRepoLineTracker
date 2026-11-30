@@ -107,8 +107,8 @@ public sealed class GetPortfolioInsightsQueryHandler(
 
             insights.TotalLines += latestTotal;
             insights.CommitsAllTime += commits.Count;
-            linesAdded += commits.Sum(c => (long)c.LinesAdded);
-            linesRemoved += commits.Sum(c => (long)c.LinesRemoved);
+            linesAdded += commits.Sum(c => (long)c.ActivityLinesAdded);
+            linesRemoved += commits.Sum(c => (long)c.ActivityLinesRemoved);
 
             for (var i = 0; i < trendDates.Count; i++)
                 trendTotals[i] += RepositoryTotals.TotalLinesAsOf(commits, trendDates[i]);
@@ -124,7 +124,7 @@ public sealed class GetPortfolioInsightsQueryHandler(
 
             var recent = commits.Where(c => c.CommitDate >= recentCutoff).ToList();
             recentCommits += recent.Count;
-            recentLinesAdded += recent.Sum(c => (long)c.LinesAdded);
+            recentLinesAdded += recent.Sum(c => (long)c.ActivityLinesAdded);
 
             movers.Add(new RepositoryMovementDto
             {
@@ -142,7 +142,7 @@ public sealed class GetPortfolioInsightsQueryHandler(
             {
                 var day = commit.CommitDate.Date;
                 var existing = commitsByDay.GetValueOrDefault(day);
-                commitsByDay[day] = (existing.Commits + 1, existing.LinesAdded + commit.LinesAdded);
+                commitsByDay[day] = (existing.Commits + 1, existing.LinesAdded + commit.ActivityLinesAdded);
             }
         }
 
@@ -359,8 +359,10 @@ internal static class CommitOutliers
                 Owner = repository.Owner,
                 Name = repository.Name,
                 CommitSha = GitClient.ShortSha(c.CommitSha),
+                FullCommitSha = c.CommitSha,
                 CommitDate = c.CommitDate,
                 LinesAdded = c.LinesAdded,
+                IsImport = c.IsImport,
                 TypicalLinesAdded = median
             });
     }

@@ -251,6 +251,27 @@ internal static class RepositoryEndpoints
         })
         .WithName("SetRepositoryVisibility");
 
+        // Marks a commit as an import (a vendored library, an asset drop) or clears the mark. Its
+        // lines stay in the repository's total; only activity figures leave it out. Takes effect
+        // on the next read: nothing derived from it is cached, and no re-analysis is needed.
+        repos.MapPut("/{repositoryId}/commits/{sha}/import", async (RepositoryId repositoryId, string sha, [FromBody] CommitImportMarkDto body, HttpContext ctx, IRepositoryDataService repoDataService) =>
+        {
+            if (!ctx.User.TryGetUserId(out var userId))
+                return Results.Unauthorized();
+
+            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "mark commits of");
+            if (error != null) return error;
+
+            // A full SHA, so a stray value can't land in the table key or match the wrong commit.
+            if (sha.Length != 40 || !sha.All(Uri.IsHexDigit))
+                return Results.BadRequest(new { error = "A full 40-character commit SHA is required." });
+
+            await repoDataService.SetImportMarkAsync(repositoryId, sha.ToLowerInvariant(), body.IsImport);
+            Log.Information("Commit {Sha} of repository {RepositoryId} {Action} by user {UserId}", sha, repositoryId, body.IsImport ? "marked as an import" : "unmarked", userId);
+            return Results.Ok(body);
+        })
+        .WithName("SetCommitImportMark");
+
         repos.MapGet("/{repositoryId}/file-extension-percentages", async (RepositoryId repositoryId, HttpContext ctx, GetFileExtensionPercentagesQueryHandler extensionHandler, IRepositoryDataService repoDataService) =>
         {
             if (!ctx.User.TryGetUserId(out var userId))

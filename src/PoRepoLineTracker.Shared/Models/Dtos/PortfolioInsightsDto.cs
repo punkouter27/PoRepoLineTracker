@@ -99,8 +99,15 @@ public sealed class CommitOutlierDto
     public string Owner { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string CommitSha { get; set; } = string.Empty;
+
+    /// <summary>The full SHA, which marking the commit as an import needs.</summary>
+    public string FullCommitSha { get; set; } = string.Empty;
+
     public DateTime CommitDate { get; set; }
     public int LinesAdded { get; set; }
+
+    /// <summary>Marked as an import: its lines are left out of the activity figures.</summary>
+    public bool IsImport { get; set; }
 
     /// <summary>The repository's median lines added per commit — what "normal" means here.</summary>
     public int TypicalLinesAdded { get; set; }

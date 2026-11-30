@@ -40,6 +40,12 @@ public interface IRepositoryDataService
     // returns for the whole repository. Callers pre-load and look up in memory.
 
     Task DeleteCommitLineCountsForRepositoryAsync(RepositoryId repositoryId);
+
+    /// <summary>
+    /// Marks or unmarks a commit as an import (<see cref="CommitLineCount.IsImport"/>). The mark
+    /// outlives a re-analysis, which only clears the commit rows.
+    /// </summary>
+    Task SetImportMarkAsync(RepositoryId repositoryId, string commitSha, bool isImport);
     Task DeleteRepositoryAsync(RepositoryId repositoryId);
     /// <summary>
     /// Removes every repository a user tracks (and their commit rows) and returns what was

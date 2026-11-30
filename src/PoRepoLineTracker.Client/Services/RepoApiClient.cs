@@ -63,6 +63,14 @@ public sealed class RepoApiClient(HttpClient http)
     public Task<PortfolioInsightsDto?> GetPortfolioInsightsAsync(CancellationToken ct = default) =>
         http.GetAppJsonAsync("/api/insights/portfolio", AppJsonSerializerContext.Default.PortfolioInsightsDto, ct);
 
+    /// <summary>Marks a commit as an import (left out of activity figures) or clears the mark.</summary>
+    public async Task SetCommitImportAsync(RepositoryId repositoryId, string fullSha, bool isImport, CancellationToken ct = default)
+    {
+        using var response = await http.PutAppJsonAsync($"/api/repositories/{repositoryId}/commits/{fullSha}/import",
+            new CommitImportMarkDto { IsImport = isImport }, AppJsonSerializerContext.Default.CommitImportMarkDto, ct);
+        response.EnsureSuccessStatusCode();
+    }
+
     public Task<YearInReviewDto?> GetYearInReviewAsync(int year, int offsetMinutes, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/insights/year/{year}?offset={offsetMinutes}", AppJsonSerializerContext.Default.YearInReviewDto, ct);
 

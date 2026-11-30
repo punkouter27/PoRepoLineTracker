@@ -38,9 +38,9 @@ public class GetAllRepositoriesLineCountHistoryQueryHandler
                     Date = g.Key,
                     // TotalLines is a per-commit snapshot; use the last commit of the day
                     TotalLines = g.OrderByDescending(clc => clc.CommitDate).First().TotalLines,
-                    TotalLinesAdded = g.Sum(clc => clc.LinesAdded),
-                    TotalLinesDeleted = g.Sum(clc => clc.LinesRemoved),
-                    TotalLinesChanged = g.Sum(clc => clc.LinesAdded + clc.LinesRemoved)
+                    TotalLinesAdded = g.Sum(clc => clc.ActivityLinesAdded),
+                    TotalLinesDeleted = g.Sum(clc => clc.ActivityLinesRemoved),
+                    TotalLinesChanged = g.Sum(clc => clc.ActivityLinesAdded + clc.ActivityLinesRemoved)
                 })
                 .OrderBy(dlc => dlc.Date)
                 .ToList();

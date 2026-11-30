@@ -84,21 +84,31 @@ public class UserPreferencesService : IUserPreferencesService
         }
     }
 
-    public async Task<bool> UpgradeDefaultsAsync(UserId userId, int version, IReadOnlyList<string> added)
+    public async Task<bool> UpgradeDefaultsAsync(UserId userId, IReadOnlyList<DefaultsStep> steps)
     {
         await EnsureTableExistsAsync();
         var stored = await _preferencesTableClient.GetEntityIfExistsAsync<UserPreferencesEntity>("PREFS", userId.ToString());
-        if (stored.HasValue && stored.Value!.DefaultsVersion >= version) return false;
+        var from = stored.HasValue ? stored.Value!.DefaultsVersion : 0;
+        var pending = steps.Where(step => step.Version > from).OrderBy(step => step.Version).ToList();
+        if (pending.Count == 0) return false;
 
+        // No row yet: the current defaults already include every step.
         var prefs = stored.HasValue
             ? stored.Value!.ToDomainModel()
             : new UserPreferences { UserId = userId, FileExtensions = UserPreferences.DefaultFileExtensions };
         var extensions = prefs.FileExtensions.ToList();
-        extensions.AddRange(added.Where(e => !extensions.Contains(e, StringComparer.OrdinalIgnoreCase)));
+        if (stored.HasValue)
+        {
+            foreach (var step in pending)
+            {
+                extensions.AddRange(step.Added.Where(e => !extensions.Contains(e, StringComparer.OrdinalIgnoreCase)));
+                extensions.RemoveAll(e => step.Removed.Contains(e, StringComparer.OrdinalIgnoreCase));
+            }
+        }
 
         var entity = new UserPreferencesEntity(prefs with { FileExtensions = extensions, LastUpdated = DateTime.UtcNow })
         {
-            DefaultsVersion = version
+            DefaultsVersion = pending[^1].Version
         };
         await _preferencesTableClient.UpsertEntityAsync(entity, TableUpdateMode.Replace);
         return true;

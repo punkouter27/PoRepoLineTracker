@@ -24,8 +24,25 @@ public class FileIgnoreFilterTests
     public void ShouldIgnoreFile_PrunesThirdPartyGeneratedAndMigrations_KeepsSource()
     {
         _filter.ShouldIgnoreFile("packages.config", "").Should().BeTrue();
-        _filter.ShouldIgnoreFile("AssemblyInfo.cs", "").Should().BeTrue();
+        _filter.ShouldIgnoreFile("AssemblyInfo.cs", "src/App/Properties/AssemblyInfo.cs").Should().BeTrue();
+        _filter.ShouldIgnoreFile("App.AssemblyInfo.cs", "src/App/App.AssemblyInfo.cs").Should().BeTrue();
         _filter.ShouldIgnoreFile("20231001_Init.cs", "src/Migrations/20231001_Init.cs").Should().BeTrue();
+        _filter.ShouldIgnoreFile("AppDbContextModelSnapshot.cs", "src/Data/Migrations/AppDbContextModelSnapshot.cs").Should().BeTrue();
+        _filter.ShouldIgnoreFile("0001_initial.py", "app/migrations/0001_initial.py").Should().BeTrue();
+        _filter.ShouldIgnoreFile("Reference.cs", "src/Service References/Weather/Reference.cs").Should().BeTrue();
+        _filter.ShouldIgnoreFile("jquery-3.7.1.js", "wwwroot/js/jquery-3.7.1.js").Should().BeTrue();
+        _filter.ShouldIgnoreFile("jquery.validate.unobtrusive.js", "wwwroot/js/jquery.validate.unobtrusive.js").Should().BeTrue();
+        _filter.ShouldIgnoreFile("bootstrap.bundle.js", "wwwroot/js/bootstrap.bundle.js").Should().BeTrue();
+        _filter.ShouldIgnoreFile("bootstrap-grid.css", "wwwroot/css/bootstrap-grid.css").Should().BeTrue();
+
+        // Hand-written files that only share a word with those: the old substring rules dropped them.
+        _filter.ShouldIgnoreFile("Systems_StatusHudBootstrap.cs", "Assets/_Project/UI/Systems_StatusHudBootstrap.cs").Should().BeFalse();
+        _filter.ShouldIgnoreFile("fxBootstrap.js", "wwwroot/js/platform/fxBootstrap.js").Should().BeFalse();
+        _filter.ShouldIgnoreFile("Agent_AssemblyInfo.cs", "Assets/_Project/Agents/Agent_AssemblyInfo.cs").Should().BeFalse();
+        _filter.ShouldIgnoreFile("AssemblyInfo.cs", "tests/App.Integration/AssemblyInfo.cs").Should().BeFalse();
+        _filter.ShouldIgnoreFile("MigrationRunner.cs", "src/Data/Migrations/MigrationRunner.cs").Should().BeFalse();
+        _filter.ShouldIgnoreFile("Backfill.cs", "src/DataMigrations/Backfill.cs").Should().BeFalse();
+        _filter.ShouldIgnoreFile("ReferenceData.cs", "src/ReferenceData.cs").Should().BeFalse();
 
         _filter.ShouldIgnoreFile("Program.cs", "").Should().BeFalse();
         _filter.ShouldIgnoreFile("package.json", "").Should().BeFalse();
@@ -43,6 +60,38 @@ public class FileIgnoreFilterTests
         _filter.ShouldIgnoreDirectory("src").Should().BeFalse();
         // Only a root-level Library is Unity's cache; a nested one is source.
         _filter.ShouldIgnoreDirectory("src/Library").Should().BeFalse();
+
+        // Debug/Release: build output at the root or under a platform folder; anywhere else, code.
+        _filter.ShouldIgnoreDirectory("Debug").Should().BeTrue();
+        _filter.ShouldIgnoreDirectory("Native/x64/Release").Should().BeTrue();
+        _filter.ShouldIgnoreDirectory("Source/MyGame/Debug").Should().BeFalse();
+        _filter.ShouldIgnoreDirectory("src/Release").Should().BeFalse();
+
+        // Unity: Package Manager samples and TextMesh Pro are imported, not written.
+        _filter.ShouldIgnoreDirectory("Assets/Samples").Should().BeTrue();
+        _filter.ShouldIgnoreDirectory("Assets/TextMesh Pro").Should().BeTrue();
+        _filter.ShouldIgnoreDirectory("Assets/_Project").Should().BeFalse();
+    }
+
+    /// <summary>
+    /// An Unreal plugin is the author's own unless its descriptor names a store listing; only a
+    /// directory carrying a .uplugin is read, and a descriptor that does not parse counts.
+    /// </summary>
+    [Fact]
+    public void ShouldIgnoreDirectory_MarketplacePlugin_ReadsTheDescriptor()
+    {
+        static Func<string, string?> Files(string name, string json) => n => n == name ? json : null;
+        string[] entries = ["Source", "Resources", "Grass.uplugin"];
+
+        _filter.ShouldIgnoreDirectory("Plugins/Grass", entries,
+            Files("Grass.uplugin", """{ "FriendlyName": "Grass", "MarketplaceURL": "com.epicgames.launcher://ue/marketplace/content/abc", }""")).Should().BeTrue();
+        _filter.ShouldIgnoreDirectory("Plugins/Grass", entries,
+            Files("Grass.uplugin", """{ "FriendlyName": "Grass", "FabURL": "https://www.fab.com/listings/abc" }""")).Should().BeTrue();
+
+        _filter.ShouldIgnoreDirectory("Plugins/Grass", entries,
+            Files("Grass.uplugin", """{ "FriendlyName": "Grass", "MarketplaceURL": "", "CreatedBy": "me" }""")).Should().BeFalse();
+        _filter.ShouldIgnoreDirectory("Plugins/Grass", entries, Files("Grass.uplugin", "not json")).Should().BeFalse();
+        _filter.ShouldIgnoreDirectory("Plugins/Grass", ["Source"], _ => throw new InvalidOperationException("read without a .uplugin")).Should().BeFalse();
     }
 
     /// <summary>The user's own ignore globs: matched on their own, then applied to files and directories.</summary>

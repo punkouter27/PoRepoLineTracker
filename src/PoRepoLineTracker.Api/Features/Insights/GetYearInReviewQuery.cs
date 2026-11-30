@@ -68,15 +68,15 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
 
                 repositoryCommits++;
                 result.Commits++;
-                result.LinesAdded += commit.LinesAdded;
-                result.LinesRemoved += commit.LinesRemoved;
+                result.LinesAdded += commit.ActivityLinesAdded;
+                result.LinesRemoved += commit.ActivityLinesRemoved;
                 result.MonthlyCommits[local.Month - 1]++;
                 result.DailyCommits[local.DayOfYear - 1]++;
-                result.DailyLinesChanged[local.DayOfYear - 1] += commit.LinesAdded + commit.LinesRemoved;
+                result.DailyLinesChanged[local.DayOfYear - 1] += commit.ActivityLinesAdded + commit.ActivityLinesRemoved;
                 hours[local.Hour]++;
                 weekdays[(int)local.DayOfWeek]++;
                 activeDates.Add(local.Date);
-                linesAddedByDay[local.Date] = linesAddedByDay.GetValueOrDefault(local.Date) + commit.LinesAdded;
+                linesAddedByDay[local.Date] = linesAddedByDay.GetValueOrDefault(local.Date) + commit.ActivityLinesAdded;
             }
 
             if (repositoryCommits == 0) continue;
