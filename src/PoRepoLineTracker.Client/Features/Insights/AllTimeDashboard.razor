@@ -18,7 +18,7 @@
     @if (_data is { RepositoryCount: > 0 } summary)
     {
         <RadzenText TextStyle="TextStyle.Body1" class="ins-lede">
-            Every commit since @(summary.FirstCommitDate?.ToString("MMMM yyyy") ?? "the start") · @summary.AnalyzedCount of @summary.RepositoryCount analyzed
+            Every commit since @(summary.FirstCommitDate?.ToString("MMMM yyyy") ?? "the start") · @summary.AnalyzedCount of @summary.RepositoryCount tracked @(summary.RepositoryCount == 1 ? "repository" : "repositories") analyzed
             @if (summary.RepositoryCount > summary.AnalyzedCount)
             {
                 @* Analysis runs in the background, so the first visit after adding a repository
@@ -26,6 +26,20 @@
                 <span> · @(summary.RepositoryCount - summary.AnalyzedCount) still being analyzed</span>
             }
         </RadzenText>
+        @if (summary.Movers.Count > 0)
+        {
+            <div class="ins-repos" aria-label="Tracked repositories included in Insights">
+                <span class="ins-repos__label">Using tracked repos:</span>
+                @foreach (var repo in summary.Movers.OrderByDescending(m => m.TotalLines).Take(10))
+                {
+                    <a class="ins-repos__chip" href="@AppRoutes.ForRepository(repo.RepositoryId)">@repo.Owner/@repo.Name</a>
+                }
+                @if (summary.Movers.Count > 10)
+                {
+                    <a class="ins-repos__more" href="@AppRoutes.Repositories">+@(summary.Movers.Count - 10) more</a>
+                }
+            </div>
+        }
     }
 
     @if (_load.IsLoading)

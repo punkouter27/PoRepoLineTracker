@@ -11,6 +11,40 @@
     color: var(--text-secondary) !important;
 }
 
+.yir-repos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--text-xs);
+}
+
+.yir-repos__label {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.yir-repos__chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-light);
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.yir-repos__more {
+    color: var(--primary-color);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.yir-repos__more:hover {
+    text-decoration: underline;
+}
+
 /* ── Hero: the headline over the city ─────────────────────────────────────────
    The gradient echoes the summary card and is all there is without WebGL2. On a wide screen the
    text sits on the left and city.js shifts the city right to clear it; narrower, the text is

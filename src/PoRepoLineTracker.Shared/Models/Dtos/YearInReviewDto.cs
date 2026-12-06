@@ -51,6 +51,9 @@ public sealed class YearInReviewDto
     public int TopRepositoryCommits { get; set; }
     public int RepositoriesTouched { get; set; }
 
+    /// <summary>Tracked repositories (owner/name) that contributed commits to this year's figures.</summary>
+    public List<string> Repositories { get; set; } = [];
+
     /// <summary>Portfolio size on the year's first day and its last.</summary>
     public int PortfolioLinesStart { get; set; }
     public int PortfolioLinesEnd { get; set; }

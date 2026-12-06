@@ -87,6 +87,21 @@
     }
     else
     {
+        @if (_data.Repositories.Count > 0)
+        {
+            <div class="yir-repos" aria-label="Tracked repositories included in this year">
+                <span class="yir-repos__label">Using tracked repos:</span>
+                @foreach (var name in _data.Repositories.Take(10))
+                {
+                    <span class="yir-repos__chip">@name</span>
+                }
+                @if (_data.Repositories.Count > 10)
+                {
+                    <a class="yir-repos__more" href="@AppRoutes.Repositories">+@(_data.Repositories.Count - 10) more</a>
+                }
+            </div>
+        }
+
         @* Keyed by year so a new year re-runs the entrance, the roll-up and the city. *@
         <section class="yir-hero u-enter" @key="_data.Year" @ref="_hero" aria-label="@($"{_data.Year} headline")">
             <canvas @ref="_cityCanvas" class="yir-city" aria-hidden="true"></canvas>

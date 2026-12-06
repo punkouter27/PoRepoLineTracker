@@ -81,6 +81,7 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
 
             if (repositoryCommits == 0) continue;
             result.RepositoriesTouched++;
+            result.Repositories.Add($"{repository.Owner}/{repository.Name}");
             if (repositoryCommits > result.TopRepositoryCommits)
             {
                 result.TopRepository = repository.Name;
@@ -91,6 +92,7 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
         if (result.Commits == 0) return result;
 
         result.HasActivity = true;
+        result.Repositories.Sort(StringComparer.OrdinalIgnoreCase);
         result.ActiveDays = activeDates.Count;
         result.LongestStreakDays = CommitStreaks.Longest(activeDates);
         result.BusiestMonth = IndexOfMax(result.MonthlyCommits) + 1;
