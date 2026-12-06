@@ -1,14 +1,14 @@
 # setup.ps1 — First-run setup for PoRepoLineTracker on a new machine.
-# Run from the repo root: .\infra\setup.ps1
+# Run from the repo root: .\scripts\setup.ps1
 #
 # This script:
 #   1. Checks for and installs prerequisites via Winget (Docker, .NET 10 SDK, Azure CLI)
 #   2. Initializes Docker and starts Azurite
 #   3. Checks Azure CLI login status for Key Vault access
-#   4. Kills any orphaned dotnet processes holding ports 5002/5003
+#   4. Stops any orphaned PoRepoLineTracker.Api / dotnet processes holding local app ports (5000-5003)
 
 $ErrorActionPreference = "Stop"
-$RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$RepoRoot = Split-Path $PSScriptRoot -Parent
 
 Write-Host "=== PoRepoLineTracker First-Run Setup ===" -ForegroundColor Cyan
 
@@ -67,11 +67,14 @@ if ($LASTEXITCODE -ne 0) {
 Push-Location $RepoRoot
 try {
     docker compose up -d
-    Write-Host "OK: Azurite started (ports 10000-10002) and Jaeger (UI on http://localhost:16686)" -ForegroundColor Green
-} catch {
-    Write-Host "WARNING: Failed to start Azurite: $_" -ForegroundColor Yellow
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "WARNING: Failed to start Azurite (exit $LASTEXITCODE)." -ForegroundColor Yellow
+    } else {
+        Write-Host "OK: Azurite started (ports 10000-10002) and Jaeger (UI on http://localhost:16686)" -ForegroundColor Green
+    }
+} finally {
+    Pop-Location
 }
-Pop-Location
 
 # ── 3. Azure CLI Login Check ──────────────────────────────────────────────
 Write-Host "`nChecking Azure CLI login status..." -ForegroundColor Cyan
@@ -86,25 +89,25 @@ if ($LASTEXITCODE -ne 0 -or -not $azAccount) {
     Write-Host "OK: Logged in as $($azAccount.user.name) [subscription: $($azAccount.name)]" -ForegroundColor Green
 }
 
-# ── 4. Kill Orphaned dotnet Processes ─────────────────────────────────────
-Write-Host "`nChecking for orphaned dotnet processes on ports 5002/5003..." -ForegroundColor Cyan
-$orphaned = Get-NetTCPConnection -LocalPort 5002,5003 -ErrorAction SilentlyContinue |
+# ── 4. Stop Orphaned Local App Processes ──────────────────────────────────
+Write-Host "`nChecking for orphaned processes on ports 5000-5003..." -ForegroundColor Cyan
+$orphaned = Get-NetTCPConnection -LocalPort 5000,5001,5002,5003 -ErrorAction SilentlyContinue |
     Select-Object -ExpandProperty OwningProcess -Unique
 if ($orphaned) {
     # $pid would shadow the read-only automatic $PID variable and throw in PS7
     foreach ($procId in $orphaned) {
         $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
-        if ($proc -and $proc.ProcessName -eq "dotnet") {
-            Write-Host "  Killing orphaned dotnet process PID $procId" -ForegroundColor Yellow
+        if ($proc -and $proc.ProcessName -in @("dotnet", "PoRepoLineTracker.Api")) {
+            Write-Host "  Stopping orphaned $($proc.ProcessName) process PID $procId" -ForegroundColor Yellow
             Stop-Process -Id $procId -Force
         }
     }
     Write-Host "OK: Orphaned processes cleared" -ForegroundColor Green
 } else {
-    Write-Host "OK: No orphaned dotnet processes found" -ForegroundColor Green
+    Write-Host "OK: No orphaned app processes found" -ForegroundColor Green
 }
 
 # ── Done ───────────────────────────────────────────────────────────────────
 Write-Host "`n=== Setup Complete ===" -ForegroundColor Cyan
 Write-Host "Run the app with: dotnet run --project src/PoRepoLineTracker.Api --launch-profile https" -ForegroundColor White
-Write-Host "API will be available at http://localhost:5002 / https://localhost:5003" -ForegroundColor White
+Write-Host "App will be available at https://localhost:5001 (HTTP: http://localhost:5002)" -ForegroundColor White

@@ -3,6 +3,7 @@ using Azure.Security.KeyVault.Secrets;
 
 namespace PoRepoLineTracker.Api;
 
+/// <summary>
 /// GoF Template Method Pattern: Overrides KeyVaultSecretManager.Load() and GetKey()
 /// to implement a prefix-based secret-naming convention. The base class defines the
 /// algorithm skeleton; this subclass customizes the filtering and mapping steps.

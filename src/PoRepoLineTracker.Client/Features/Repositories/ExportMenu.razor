@@ -49,6 +49,6 @@
             return;
         }
 
-        await Task.Run(() => Navigation.NavigateTo($"/api/repositories/export?format={format}", forceLoad: true));
+        Navigation.NavigateTo($"/api/repositories/export?format={format}", forceLoad: true);
     }
 }

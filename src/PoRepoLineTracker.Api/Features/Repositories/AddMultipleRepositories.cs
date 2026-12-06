@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using OpenTelemetry.Trace;
 using PoRepoLineTracker.Api.Telemetry;
 using System.Diagnostics;
 
@@ -39,7 +38,7 @@ public class AddMultipleRepositoriesCommandHandler
         var alreadyTracked = new List<GitHubRepository>();
 
         // Insert each new repository; a repeat goes to AlreadyTracked.
-        foreach (var repo in request.Repositories)
+        foreach (var repo in repoList)
         {
             try
             {

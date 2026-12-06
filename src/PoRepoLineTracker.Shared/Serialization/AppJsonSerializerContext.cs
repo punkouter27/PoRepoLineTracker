@@ -31,10 +31,7 @@ namespace PoRepoLineTracker.Shared.Serialization;
 // ─── Domain entities returned directly ──────────────────────────────────────────────────────
 [JsonSerializable(typeof(GitHubRepository))]
 [JsonSerializable(typeof(List<GitHubRepository>))]
-[JsonSerializable(typeof(User))]
 [JsonSerializable(typeof(UserPreferences))]
-[JsonSerializable(typeof(CommitLineCount))]
-[JsonSerializable(typeof(List<CommitLineCount>))]
 
 // ─── Repository / chart DTOs ────────────────────────────────────────────────────────────────
 [JsonSerializable(typeof(GitHubUserRepositoryDto))]
@@ -52,8 +49,6 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(FileExtensionPercentageDto))]
 [JsonSerializable(typeof(List<FileExtensionPercentageDto>))]
 [JsonSerializable(typeof(List<SimilarRepositoryDto>))]
-[JsonSerializable(typeof(CommitStatsDto))]
-[JsonSerializable(typeof(List<CommitStatsDto>))]
 
 // ─── Portfolio insights ─────────────────────────────────────────────────────────────────────
 [JsonSerializable(typeof(PortfolioInsightsDto))]
@@ -74,13 +69,11 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(List<CodeHealthSummaryDto>))]
 [JsonSerializable(typeof(CodeHealthTrendDto))]
 [JsonSerializable(typeof(CodeHealthTrendPointDto))]
-[JsonSerializable(typeof(List<CodeHealthTrendDto>))]
 
 // ─── Contributor DTOs ────────────────────────────────────────────────────────────────────────
 [JsonSerializable(typeof(ContributorStatsDto))]
 [JsonSerializable(typeof(List<ContributorStatsDto>))]
 [JsonSerializable(typeof(DailyContributorStatsDto))]
-[JsonSerializable(typeof(List<DailyContributorStatsDto>))]
 
 // ─── Progress, auth, diagnostics, upload, antiforgery ───────────────────────────────────────
 [JsonSerializable(typeof(AnalysisProgressDto))]
@@ -105,7 +98,5 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(DigestSettingsDto))]
 
 // ─── Primitive collections persisted as JSON columns in Azure Table Storage ─────────────────
-[JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(Dictionary<string, int>))]
-[JsonSerializable(typeof(Dictionary<string, double>))]
 public sealed partial class AppJsonSerializerContext : JsonSerializerContext;

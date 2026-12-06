@@ -44,7 +44,7 @@ internal sealed class RoslynMetricsAnalyzer
     /// Members reported back as least maintainable. Enough to act on, short enough that the
     /// report stays a summary.
     /// </summary>
-    private const int WorstMemberCount = 10;
+    internal const int WorstMemberLimit = 10;
 
     /// <summary>
     /// Analyses one C# source file, accumulating into <paramref name="accumulator"/>.
@@ -216,8 +216,6 @@ internal sealed class RoslynMetricsAnalyzer
         }
         return "(accessor)";
     }
-
-    internal const int WorstMemberLimit = WorstMemberCount;
 }
 
 /// <summary>One member's metrics, for the "worst offenders" list.</summary>

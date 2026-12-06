@@ -9,49 +9,17 @@
     margin: 0 !important;
 }
 
-::deep .rp-muted.rp-muted {
-    color: var(--rz-text-secondary-color) !important;
-}
-
 ::deep .rp-muted-tight.rp-muted-tight {
     color: var(--rz-text-secondary-color) !important;
     margin: 0 !important;
 }
 
-::deep .rp-disabled.rp-disabled {
-    color: var(--rz-text-disabled-color) !important;
-}
-
-/* ─── Danger zone ─────────────────────────────────────────────────────────── */
-
-/* --rz-border-disabled-color is not defined by either Radzen theme in use (it computes to the
-   empty string in both), which made this declaration invalid and the separator never render.
-   --border-light is defined by app.css for both themes. */
-::deep .rp-danger-zone.rp-danger-zone {
-    margin-top: 1rem !important;
-    padding-top: 0.75rem !important;
-    border-top: 1px solid var(--border-light) !important;
-    flex-wrap: wrap !important;
-    gap: 0.5rem !important;
-}
-
-::deep .rp-danger-zone__label.rp-danger-zone__label {
-    color: var(--text-muted) !important;
-    font-style: italic !important;
-}
-
 /* ─── Executive Brief / Printable View ────────────────────────────────────── */
 @media print {
-    ::deep .rp-danger-zone,
     ::deep .rz-button,
     ::deep .page-hero__actions,
     ::deep .rz-paginator {
         display: none !important;
-    }
-
-    ::deep .rp-grid.rp-grid {
-        width: 100% !important;
-        border: 1px solid #ccc !important;
     }
 
     ::deep .rz-card {

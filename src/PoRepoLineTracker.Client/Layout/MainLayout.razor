@@ -1,19 +1,9 @@
 @inherits LayoutComponentBase
-@using PoRepoLineTracker.Client.Layout
-@using PoRepoLineTracker.Client.Services
-@using Radzen
-@using Radzen.Blazor
-@using Microsoft.AspNetCore.Components.Routing
 @implements IAsyncDisposable
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject QuickSwitcherService QuickSwitcher
 @inject AuthenticationStateProvider AuthState
-
-
-@* Radzen's own matchMedia wrapper — see OnMobileChanged for why this replaced a one-shot
-   JS interop call. Rendered outside RadzenLayout because it draws nothing. *@
-<RadzenMediaQuery Query="@($"(max-width: {MobileBreakpointPx}px)")" Change="@OnMobileChanged" />
 
 @* Visible only on focus. Every route puts the full sidebar between the page start and the
    content, so without this a keyboard user tabs through the whole nav again on each navigation.
@@ -35,10 +25,11 @@
         <PoHeader />
     </RadzenHeader>
 
-    @* Navigation only for a signed-in user: signed out, every destination would bounce to the sign-in page. *@
+    @* Navigation only for a signed-in user: signed out, every destination would bounce to the sign-in page.
+       Stays open on desktop (>768px) and hidden by CSS on phones where BottomNav takes over. *@
     <AuthorizeView>
-        <RadzenSidebar @bind-Expanded="@sidebarExpanded" class="@SidebarClass">
-            <div class="app-sidebar__nav" @onclick="@CollapseSidebarOnMobile">
+        <RadzenSidebar Expanded="true" class="app-sidebar">
+            <div class="app-sidebar__nav">
                 <ErrorBoundary>
                     <ChildContent>
                         <NavMenu />
@@ -86,11 +77,7 @@
 </AuthorizeView>
 
 @code {
-    private const int MobileBreakpointPx = 640;
-
     private ErrorBoundary? _errorBoundary;
-    private bool sidebarExpanded = true;
-    private bool _isMobile = false;
 
     /// <summary>The skip link's target. Focusable only because &lt;main&gt; carries tabindex="-1".</summary>
     private ElementReference _mainContent;
@@ -172,43 +159,4 @@
     }
 
     protected override void OnParametersSet() => _errorBoundary?.Recover();
-
-    /// <summary>
-    /// `app-sidebar--open` drives the off-canvas transform below 768px;
-    /// `app-sidebar--collapsed` shrinks the grid track on desktop. Radzen's own
-    /// expanded/collapsed classes are an implementation detail we would rather not depend on,
-    /// so the drawer state rides on classes this component owns.
-    /// </summary>
-    private string SidebarClass => sidebarExpanded
-        ? "app-sidebar app-sidebar--open"
-        : "app-sidebar app-sidebar--collapsed";
-
-    /// <summary>
-    /// Fired by <c>&lt;RadzenMediaQuery&gt;</c> whenever the match state changes.
-    ///
-    /// This replaces a one-shot <c>getViewportWidth</c> JS interop call in OnAfterRenderAsync,
-    /// which was a live bug rather than merely verbose: <c>_isMobile</c> was sampled once on
-    /// first render and never re-evaluated, so rotating a phone to landscape (or dragging a
-    /// desktop window narrow) left the drawer behaving for the wrong breakpoint until reload.
-    /// RadzenMediaQuery subscribes to the underlying matchMedia listener, so the state now
-    /// tracks the viewport for the lifetime of the layout — and the custom JS function is gone.
-    /// </summary>
-    private void OnMobileChanged(bool matched)
-    {
-        _isMobile = matched;
-
-        // The drawer defaults to expanded, which is right for the desktop grid but would cover
-        // the page on a phone. Collapse on entering mobile; restore on leaving it, so a rotate
-        // back to landscape does not leave the user staring at a hidden nav.
-        sidebarExpanded = !matched;
-        StateHasChanged();
-    }
-
-    /// <summary>Dismisses the drawer after a nav tap.</summary>
-    private void CollapseSidebarOnMobile()
-    {
-        // Nav clicks only auto-collapse on mobile, where the sidebar overlays content.
-        // On desktop a collapsed sidebar is the user's chosen state — respect it.
-        if (_isMobile) sidebarExpanded = false;
-    }
 }

@@ -1,16 +1,9 @@
 // Change-coupling graph: files that change in the same commits, pulled together by springs.
 // Imported by Features/Repositories/ChangeCouplingCard.razor only.
 //
-// Layout is Fruchterman-Reingold with a cooling step cap: every node repels every other (k²/d),
-// each edge pulls its ends together (d²/k, scaled by coupling weight), and a weak pull to the
-// origin keeps disconnected clusters on screen. One iteration per compute dispatch in WGSL when
-// navigator.gpu is there (positions ping-pong between two storage buffers; adjacency is CSR),
-// otherwise the SAME arithmetic in a JS loop. Drawing is canvas 2D either way: positions are read
-// back each frame anyway for hover hit-testing, so a GPU render pass would buy nothing.
-//
+// Layout is Fruchterman-Reingold with a cooling step cap over CSR adjacency (at most 300 nodes,
+// so CPU steps take a few milliseconds with no GPU setup or readback). Drawing is canvas 2D.
 // Under reduced motion the layout runs to convergence before anything is drawn, then draws once.
-// mount() always returns a controller. A failed adapter, a lost device or a rejected readback
-// drops to the CPU path from the last positions it has; nothing here throws into Blazor.
 
 const ITERATIONS = 300;
 const STEPS_PER_FRAME = 4;
@@ -18,36 +11,7 @@ const START_TEMP = 0.1;
 const COOLING = Math.pow(0.002 / START_TEMP, 1 / ITERATIONS); // ends at 2% of the start step
 const GRAVITY = 1.5;
 
-const SHADER = /* wgsl */ `
-struct Params { n: u32, k: f32, temp: f32, gravity: f32 };
-@group(0) @binding(0) var<uniform> p: Params;
-@group(0) @binding(1) var<storage, read> posIn: array<vec2f>;
-@group(0) @binding(2) var<storage, read_write> posOut: array<vec2f>;
-@group(0) @binding(3) var<storage, read> offsets: array<u32>;
-@group(0) @binding(4) var<storage, read> nbr: array<u32>;
-@group(0) @binding(5) var<storage, read> wts: array<f32>;
-
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3u) {
-    let i = id.x;
-    if (i >= p.n) { return; }
-    let pi = posIn[i];
-    var f = vec2f(0.0);
-    for (var j = 0u; j < p.n; j++) {
-        if (j == i) { continue; }
-        let d = pi - posIn[j];
-        f += d * (p.k * p.k / max(dot(d, d), 1e-6));
-    }
-    for (var e = offsets[i]; e < offsets[i + 1u]; e++) {
-        let d = posIn[nbr[e]] - pi;
-        f += d * (length(d) / p.k) * wts[e];
-    }
-    f -= pi * p.gravity;
-    let len = length(f);
-    posOut[i] = select(pi, pi + f / len * min(len, p.temp), len > 0.0);
-}`;
-
-export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
+export function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
     let graph;
     try { graph = JSON.parse(graphJson); } catch { return inert(); }
     const nodes = graph.nodes ?? [], edges = graph.edges ?? [];
@@ -77,6 +41,7 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
 
     // Golden-angle spiral, busiest files (index 0) at the centre: deterministic, no symmetry to break.
     let pos = new Float32Array(2 * n);
+    let scratch = new Float32Array(2 * n);
     for (let i = 0; i < n; i++) {
         const r = 0.5 * Math.sqrt((i + 0.5) / n), a = i * 2.399963;
         pos[2 * i] = r * Math.cos(a); pos[2 * i + 1] = r * Math.sin(a);
@@ -86,99 +51,34 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
     let hovered = -1, selected = -1, colours = readColours();
     const ctx = canvas.getContext('2d');
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let gpu = await initGpu().catch(() => null);
 
-    // ── Layout ─────────────────────────────────────────────────────────────────────────────
-    function cpuStep() {
-        const out = new Float32Array(2 * n);
-        for (let i = 0; i < n; i++) {
-            const px = pos[2 * i], py = pos[2 * i + 1];
-            let fx = 0, fy = 0;
-            for (let j = 0; j < n; j++) {
-                if (j === i) continue;
-                const dx = px - pos[2 * j], dy = py - pos[2 * j + 1];
-                const s = k * k / Math.max(dx * dx + dy * dy, 1e-6);
-                fx += dx * s; fy += dy * s;
-            }
-            for (let e = offsets[i]; e < offsets[i + 1]; e++) {
-                const dx = pos[2 * nbr[e]] - px, dy = pos[2 * nbr[e] + 1] - py;
-                const s = Math.hypot(dx, dy) / k * wts[e];
-                fx += dx * s; fy += dy * s;
-            }
-            fx -= px * GRAVITY; fy -= py * GRAVITY;
-            const len = Math.hypot(fx, fy);
-            const m = len > 0 ? Math.min(len, temp) / len : 0;
-            out[2 * i] = px + fx * m; out[2 * i + 1] = py + fy * m;
-        }
-        pos = out;
-    }
-
-    async function initGpu() {
-        if (!navigator.gpu) return null;
-        const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter) return null;
-        const device = await adapter.requestDevice();
-        const S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST, C = GPUBufferUsage.COPY_SRC;
-        const buffer = (data, usage) => {
-            const b = device.createBuffer({ size: Math.max(16, data.byteLength), usage: usage | D });
-            device.queue.writeBuffer(b, 0, data);
-            return b;
-        };
-        const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | D });
-        const posBuffers = [buffer(pos, S | C), buffer(pos, S | C)];
-        const csr = [buffer(offsets, S), buffer(nbr, S), buffer(wts, S)];
-        const readback = device.createBuffer({ size: pos.byteLength, usage: GPUBufferUsage.MAP_READ | D });
-        const pipeline = device.createComputePipeline({
-            layout: 'auto',
-            compute: { module: device.createShaderModule({ code: SHADER }), entryPoint: 'main' }
-        });
-        const bind = (from, to) => device.createBindGroup({
-            layout: pipeline.getBindGroupLayout(0),
-            entries: [params, posBuffers[from], posBuffers[to], ...csr].map((b, i) => ({ binding: i, resource: { buffer: b } }))
-        });
-        const state = { device, params, posBuffers, readback, pipeline, groups: [bind(0, 1), bind(1, 0)], current: 0 };
-        device.lost.then(() => { if (!disposed && gpu === state) gpu = null; });
-        return state;
-    }
-
-    /** Runs `count` iterations on the GPU, then reads the positions back into `pos`. */
-    async function gpuSteps(count) {
-        const g = gpu;
-        const header = new ArrayBuffer(16);
+    function step(count) {
+        count = Math.min(count, ITERATIONS - iteration);
         for (let s = 0; s < count; s++) {
-            new Uint32Array(header, 0, 1)[0] = n;
-            new Float32Array(header, 4, 3).set([k, temp, GRAVITY]);
-            // writeBuffer is ordered with submit on the queue timeline, so each dispatch sees its own temperature.
-            g.device.queue.writeBuffer(g.params, 0, header);
-            const encoder = g.device.createCommandEncoder();
-            const pass = encoder.beginComputePass();
-            pass.setPipeline(g.pipeline);
-            pass.setBindGroup(0, g.groups[g.current]);
-            pass.dispatchWorkgroups(Math.ceil(n / 64));
-            pass.end();
-            g.device.queue.submit([encoder.finish()]);
-            g.current ^= 1;
+            for (let i = 0; i < n; i++) {
+                const px = pos[2 * i], py = pos[2 * i + 1];
+                let fx = 0, fy = 0;
+                for (let j = 0; j < n; j++) {
+                    if (j === i) continue;
+                    const dx = px - pos[2 * j], dy = py - pos[2 * j + 1];
+                    const scale = k * k / Math.max(dx * dx + dy * dy, 1e-6);
+                    fx += dx * scale; fy += dy * scale;
+                }
+                for (let e = offsets[i]; e < offsets[i + 1]; e++) {
+                    const dx = pos[2 * nbr[e]] - px, dy = pos[2 * nbr[e] + 1] - py;
+                    const scale = Math.hypot(dx, dy) / k * wts[e];
+                    fx += dx * scale; fy += dy * scale;
+                }
+                fx -= px * GRAVITY; fy -= py * GRAVITY;
+                const len = Math.hypot(fx, fy);
+                const m = len > 0 ? Math.min(len, temp) / len : 0;
+                scratch[2 * i] = px + fx * m; scratch[2 * i + 1] = py + fy * m;
+            }
+            const tmp = pos; pos = scratch; scratch = tmp;
             temp *= COOLING; iteration++;
         }
-        const encoder = g.device.createCommandEncoder();
-        encoder.copyBufferToBuffer(g.posBuffers[g.current], 0, g.readback, 0, pos.byteLength);
-        g.device.queue.submit([encoder.finish()]);
-        await g.readback.mapAsync(GPUMapMode.READ);
-        pos = new Float32Array(g.readback.getMappedRange().slice(0));
-        g.readback.unmap();
     }
 
-    async function step(count) {
-        count = Math.min(count, ITERATIONS - iteration);
-        if (count <= 0) return;
-        if (gpu) {
-            try { await gpuSteps(count); return; }
-            catch { gpu = null; } // device lost mid-run: carry on from the last readback
-        }
-        for (let s = 0; s < count && iteration < ITERATIONS; s++) { cpuStep(); temp *= COOLING; iteration++; }
-    }
-
-    // ── Drawing ────────────────────────────────────────────────────────────────────────────
     function readColours() {
         const css = getComputedStyle(canvas);
         const v = name => css.getPropertyValue(name).trim();
@@ -214,7 +114,7 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
     function draw() {
         const dpr = window.devicePixelRatio || 1;
         const w = canvas.clientWidth, h = canvas.clientHeight;
-        if (w === 0 || h === 0) return; // hidden tab: the resize observer draws when it shows
+        if (w === 0 || h === 0) return;
         if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
             canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
         }
@@ -234,7 +134,7 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
 
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = colours.surface;
-        for (let i = n - 1; i >= 0; i--) { // smallest last-ranked first, so busy files sit on top
+        for (let i = n - 1; i >= 0; i--) {
             ctx.globalAlpha = focus && !focus.has(i) ? 0.2 : 1;
             ctx.fillStyle = colours.slots[slots[i]] ?? colours.slots[8];
             ctx.beginPath(); ctx.arc(sx(i), sy(i), radius(i), 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
@@ -256,7 +156,6 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
         }
     }
 
-    // ── Interaction ────────────────────────────────────────────────────────────────────────
     function hit(event) {
         const rect = canvas.getBoundingClientRect();
         const x = event.clientX - rect.left, y = event.clientY - rect.top;
@@ -303,17 +202,13 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
     const onScheme = () => { colours = readColours(); if (settled()) draw(); };
     scheme.addEventListener('change', onScheme);
 
-    // ── Run ────────────────────────────────────────────────────────────────────────────────
-    const engine = () => gpu ? 'WebGPU' : 'CPU';
     if (still) {
-        try { await step(ITERATIONS); } catch { /* the positions it reached are still drawable */ }
-        iteration = ITERATIONS;
+        step(ITERATIONS);
         draw();
     } else {
-        const tick = async () => {
+        const tick = () => {
             if (disposed) return;
-            try { await step(STEPS_PER_FRAME); } catch { iteration = ITERATIONS; }
-            if (disposed) return;
+            step(STEPS_PER_FRAME);
             draw();
             if (!settled()) frame = requestAnimationFrame(tick);
         };
@@ -321,7 +216,6 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
     }
 
     return {
-        engine,
         select,
         dispose() {
             disposed = true;
@@ -331,10 +225,8 @@ export async function mount(canvas, tip, graphJson, slotsCsv, dotnet) {
             canvas.removeEventListener('pointermove', onMove);
             canvas.removeEventListener('pointerleave', onLeave);
             canvas.removeEventListener('click', onClick);
-            try { gpu?.device.destroy(); } catch { }
-            gpu = null;
         }
     };
 }
 
-function inert() { return { engine: () => 'none', select() { }, dispose() { } }; }
+function inert() { return { select() { }, dispose() { } }; }

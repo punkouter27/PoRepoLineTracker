@@ -155,8 +155,8 @@ internal sealed class LineScanner
 
         switch (_flavor)
         {
-            case Flavor.Python when (c is '"' or '\'') && line.AsSpan(i).StartsWith(new string(c, 3)):
-                multiLineEnd = new string(c, 3);
+            case Flavor.Python when (c is '"' or '\'') && line.AsSpan(i).StartsWith(c == '"' ? "\"\"\"" : "'''"):
+                multiLineEnd = c == '"' ? "\"\"\"" : "'''";
                 start = i + 3;
                 docString = !codeBefore;
                 break;
@@ -192,7 +192,8 @@ internal sealed class LineScanner
             if (c is not ('"' or '\'' or '`')) return false;
 
             // An ordinary literal ends on its line; an unterminated one runs to the end of it.
-            var end = FindEnd(line, i + 1, c.ToString(), escapes: true, doubledQuotes: false);
+            var delimiter = c switch { '"' => "\"", '\'' => "'", _ => "`" };
+            var end = FindEnd(line, i + 1, delimiter, escapes: true, doubledQuotes: false);
             next = end < 0 ? line.Length : end;
             code?.Append("\"\"");
             return true;

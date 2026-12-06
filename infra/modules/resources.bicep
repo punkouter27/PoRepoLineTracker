@@ -16,13 +16,13 @@ param appServicePlanName string
 @description('Name of the Key Vault in the PoShared resource group')
 param keyVaultName string
 
-@description('Name of the PoShared resource group containing shared services and the App Service Plan')
+@description('Name of the PoShared resource group containing shared services (Key Vault and App Insights)')
 param sharedResourceGroupName string
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // The App Service Plan (F1 Free, Linux) and the App Service are both created in THIS resource
-// group (PoRepoLineTracker), alongside the storage account. App Insights, Key Vault, and Log
-// Analytics remain in the shared PoShared RG and are referenced as existing.
+// group (PoRepoLineTracker), alongside the storage account. App Insights and Key Vault
+// remain in the shared PoShared RG and are referenced as existing.
 //
 // A plan and the sites on it must share a region, and Azure will not re-parent a site across
 // regions or home stamps (extended error 59602 on a cross-stamp serverFarmId patch). Moving
@@ -86,20 +86,13 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
   identity: {
     type: 'SystemAssigned'
   }
-  tags: {
-    'azd-service-name': 'api'
-  }
   properties: {
     serverFarmId: appServicePlan.id
     httpsOnly: true
     siteConfig: {
       linuxFxVersion: 'DOTNETCORE|10.0'
       // startup.sh ships in the code package and installs git (GitClient shells out to it)
-      // before exec-ing the app. Bicep is the single owner of this value — a workflow step
-      // used to reset it after every provision because this line said `dotnet …dll`, which
-      // flip-flopped the startup command (and restarted the site) twice per deploy.
-      // Until the first code deploy lands startup.sh the site cannot start; the code deploy
-      // in the same workflow run follows immediately and restarts it with the file present.
+      // before exec-ing the app. Bicep is the single owner of this value.
       appCommandLine: '/home/site/wwwroot/startup.sh'
       // MUST stay false on F1: the Free tier does not offer Always On, and ARM rejects the
       // whole site write with SiteWithAlwaysOnNotSupportedForOffering rather than ignoring it.
@@ -167,7 +160,6 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
 module webAppStorageTableDataContributor 'storage-role.bicep' = {
   name: 'storage-table-role'
   params: {
-    storageAccountId: storageAccount.id
     storageAccountName: storageAccount.name
     principalId: webApp.identity.principalId
   }
@@ -213,6 +205,3 @@ output appInsightsConnectionString string = appInsights.properties.ConnectionStr
 
 @description('Public URL of the deployed Web App')
 output webAppUrl string = 'https://${webApp.properties.defaultHostName}'
-
-@description('Web App managed identity principal ID (use to grant Key Vault access)')
-output webAppPrincipalId string = webApp.identity.principalId

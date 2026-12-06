@@ -1,38 +1,37 @@
 // Year in Review sound: the year's days played as notes while the city's towers rise. Imported by
-// Features/Insights/Insights.razor only once the hero's sound toggle is on, and it loads Tone.js
-// (lib/tone/Tone.js, 15.1.22 from the npm registry, MIT) only when start() runs, so a visit that
-// never turns sound on fetches neither.
+// Features/Insights/Insights.razor only once the hero's sound toggle is on.
 //
 // One note per day with commits, at the moment that day's tower starts to rise (city.js replay):
 // velocity from the day's commits, pitch from its lines changed on a pentatonic scale (so any
-// two days sound fine together), silence for a day without commits. A soft triangle PolySynth into
-// a reverb, quiet. stop() closes the AudioContext, which ends every scheduled note at once.
+// two days sound fine together), silence for a day without commits. Native Web Audio triangle
+// oscillators into a soft stereo convolver reverb (no external library, no blob worker).
+// stop() closes the AudioContext, which ends every scheduled note at once.
 //
 // Decoration only: every failure is swallowed, and the page is the same without it.
 
-const SCALE = ['C3', 'D3', 'E3', 'G3', 'A3', 'C4', 'D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5'];
+// C3, D3, E3, G3, A3, C4, D4, E4, G4, A4, C5, D5, E5
+const SCALE = [130.81, 146.83, 164.81, 196.00, 220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
 const GESTURES = ['pointerdown', 'keydown'];
 
 let session = null;
-let loading = null;
 
-// A classic script (the UMD build sets window.Tone), not import(): the ESM build imports bare
-// package names a browser cannot resolve. Same origin, so the CSP's script-src 'self' allows it.
-function loadTone() {
-    if (window.Tone) return Promise.resolve(window.Tone);
-    return loading ??= new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'lib/tone/Tone.js';
-        script.onload = () => resolve(window.Tone);
-        script.onerror = () => { loading = null; script.remove(); reject(new Error('Tone.js did not load')); };
-        document.head.appendChild(script);
-    });
+function makeReverb(ctx, decay) {
+    const rate = ctx.sampleRate;
+    const length = Math.max(1, Math.floor(rate * decay));
+    const buffer = ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 2.6);
+        }
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = buffer;
+    return conv;
 }
 
-// The context exists before Tone does, created and resumed inside the click that turned sound on
-// (start() is called synchronously from that handler): browsers only let audio start from a user
-// gesture, and the gesture is over by the time Tone.js has downloaded. When start() runs without
-// one (sound was left on, the page reloaded) it waits for the next pointer or key press.
+// The context is created and resumed inside the click that turned sound on. When start() runs
+// without a gesture (sound was left on and the page reloaded), wait for the next pointer or key press.
 function unlocked(s) {
     if (s.ctx.state === 'running') return Promise.resolve();
     return new Promise(resolve => {
@@ -57,30 +56,24 @@ export function start(city, daily, lines) {
 }
 
 async function play(s, city, daily, lines) {
-    const Tone = await loadTone();
     await Promise.race([s.ctx.resume(), new Promise(r => setTimeout(r, 300))]);
     await unlocked(s);
     if (session !== s) return;
 
-    // 'timeout' rather than Tone's default Web Worker clock: that worker comes from a blob: URL,
-    // which the CSP's worker-src 'self' refuses.
-    // Tone builds a default context of its own as the script loads (its worker clock is the one
-    // CSP report that load leaves in the console); it is replaced here, and closed.
-    const tone = new Tone.Context({ context: s.ctx, clockSource: 'timeout', lookAhead: 0.05 });
-    const previous = Tone.getContext();
-    Tone.setContext(tone);
-    try { if (previous.rawContext.state !== 'closed') previous.dispose(); } catch (e) { }
-    s.cleanup.push(() => tone.dispose()); // its clock is a setTimeout loop that outlives a closed context
-    Tone.getDestination().volume.value = -16;
-    const reverb = new Tone.Reverb({ decay: 3.5, wet: 0.4 }).toDestination();
-    await reverb.ready;
-    if (session !== s) return;
-    const synth = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: 'triangle' },
-        envelope: { attack: 0.02, decay: 0.35, sustain: 0.05, release: 1.4 },
-        volume: -8
-    }).connect(reverb);
-    synth.maxPolyphony = 48;
+    const ctx = s.ctx;
+    const master = ctx.createGain();
+    master.gain.value = 0.16; // ~ -16 dB
+    master.connect(ctx.destination);
+
+    const dry = ctx.createGain();
+    dry.gain.value = 0.6;
+    dry.connect(master);
+
+    const wet = ctx.createGain();
+    wet.gain.value = 0.4;
+    const reverb = makeReverb(ctx, 3.5);
+    reverb.connect(wet);
+    wet.connect(master);
 
     const commits = (daily || '').split(',').map(Number);
     const changed = (lines || '').split(',').map(Number);
@@ -88,29 +81,41 @@ async function play(s, city, daily, lines) {
     const maxLines = Math.log1p(Math.max(1, ...changed));
     // About 0.08 s a day, the towers' rise slowed to match: a year is just under half a minute.
     const seconds = 365 * 0.08;
-    const events = [];
+    const startAt = ctx.currentTime + 0.1;
+
     commits.forEach((c, d) => {
         if (!(c > 0)) return; // a day off is a rest
         const step = Math.round(Math.log1p(Math.max(0, changed[d] || 0)) / maxLines * (SCALE.length - 1));
-        events.push([d / 365 * seconds, // the same per-day delay as city.js's shader
-            { note: SCALE[step], velocity: 0.2 + 0.8 * Math.sqrt(c / maxCommits) }]);
+        const freq = SCALE[step];
+        const vel = 0.2 + 0.8 * Math.sqrt(c / maxCommits);
+        const t = startAt + d / 365 * seconds;
+        const peak = 0.35 * vel;
+
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(peak, t + 0.02);
+        env.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * 0.12), t + 0.35);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+
+        osc.connect(env);
+        env.connect(dry);
+        env.connect(reverb);
+        osc.start(t);
+        osc.stop(t + 1.55);
     });
 
-    const part = new Tone.Part((time, e) => synth.triggerAttackRelease(e.note, 0.3, time, e.velocity), events).start(0);
-    const transport = Tone.getTransport();
-    const at = Tone.now() + 0.1;
-    transport.start(at);
     // On the frame the first note sounds, the city rebuilds from flat over the same span.
-    Tone.getDraw().schedule(() => { try { city.replay(seconds); } catch (e) { } }, at);
+    const kick = setTimeout(() => {
+        if (session === s) { try { city.replay(seconds); } catch (e) { } }
+    }, 100);
     const done = setTimeout(() => { if (session === s) stop(); }, (seconds + 4) * 1000);
     s.cleanup.unshift(() => {
+        clearTimeout(kick);
         clearTimeout(done);
-        transport.stop();
-        transport.cancel();
-        Tone.getDraw().cancel();
-        part.dispose();
-        synth.dispose();
-        reverb.dispose();
     });
 }
 

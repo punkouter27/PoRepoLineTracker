@@ -47,35 +47,27 @@
 :root {
     --primary-color: var(--po-accent);
     --primary-dark: var(--po-accent-hover);
-    --primary-light: color-mix(in srgb, var(--po-accent) 75%, white);
     --brand-violet: var(--po-accent);
     --brand-violet-light: var(--po-accent-hover);
     --primary-on-surface: var(--po-accent);
     --accent-secondary: var(--po-accent);
     --code-color: var(--po-accent);
 
-    --secondary-color: var(--po-text-muted);
-    --secondary-dark: var(--po-text);
-    --secondary-light: var(--po-border);
-
     --success-color: var(--po-success);
-    --warning-color: var(--po-warning);
     --danger-color: var(--po-danger);
 
     --bg-primary: var(--po-surface);
     --bg-secondary: var(--po-bg);
     --bg-tertiary: var(--po-surface-2);
+    --surface-raised: var(--po-surface-2);
 
     --text-primary: var(--po-text);
     --text-secondary: var(--po-text-muted);
     --text-muted: var(--po-text-muted);
-    --text-inverse: var(--po-on-accent);
 
     --border-light: var(--po-border);
     --border-medium: color-mix(in srgb, var(--po-border) 70%, var(--po-text));
-    --border-dark: var(--po-text-muted);
 
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
     --shadow-md: var(--po-shadow);
     --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 
@@ -84,19 +76,16 @@
     --space-md: clamp(0.625rem, 1.6vw, 1rem);
     --space-lg: clamp(0.875rem, 2.4vw, 1.5rem);
     --space-xl: clamp(1.25rem, 3.2vw, 2rem);
-    --space-2xl: clamp(1.75rem, 4.5vw, 3rem);
 
     --status-pos: var(--po-success);
     --status-neg: var(--po-danger);
     --status-warn: var(--po-warning);
     --status-info: var(--po-info);
-    --status-crit: var(--po-danger);
 
     --text-xs: var(--po-text-xs);
     --text-sm: var(--po-text-sm);
     --text-base: var(--po-text-md);
     --text-lg: 1.125rem;
-    --text-xl: var(--po-text-lg);
     --text-2xl: var(--po-text-xl);
     --text-3xl: 1.875rem;
 
@@ -222,7 +211,7 @@ html, body {
     transition: background-color 0.2s ease;
 }
 
-/* Animated background (js/backdrop.js; on by default, localStorage 'backdrop' = 'off' disables it).
+/* Animated background (js/backdrop.js; off by default, localStorage 'backdrop' = 'on' enables it).
    z-index -1 puts the canvas above <html>'s own background and below everything in flow, so no
    stacking context in the shell has to change for it. The surfaces between it and the viewport
    are opaque, though, so they step aside — but only under `data-backdrop`, which the script sets
@@ -429,41 +418,8 @@ a:focus-visible {
     min-width: 0;
 }
 
-/* Desktop collapsed state: when the user has toggled the sidebar shut on a wide viewport,
-   collapse its grid track to 0 and re-anchor the body to column 1. Without the
-   grid-column-start override, .rz-body stays glued to column 2 and the layout leaves a
-   220px gutter where the sidebar used to be — which is exactly the "click does nothing"
-   symptom the bug report describes. */
-.rz-sidebar.app-sidebar--collapsed {
-    width: 0 !important;
-    border-right: none !important;
-    box-shadow: none !important;
-    overflow: hidden !important;
-    /* Zero width hides the nav from sight only. Its links kept their padding, so each was still a
-       ~21px focusable, tappable box: Tab walked four invisible stops, and on a phone they sat
-       under the left edge of the page. `visibility` takes them out of both the tab order and
-       hit-testing; the delay lets the close animation finish before they vanish. */
-    visibility: hidden;
-    transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.25s;
-}
-
-/* Collapse the TRACK, not the item's placement.
-   The previous rule moved .rz-body to `grid-column-start: 1` while leaving the two-track
-   template intact. But `.rz-body` is placed with `grid-column: 2`, which means "start at line 2,
-   span ONE track" — overriding only the start line left it spanning a single track, and that
-   track is the fixed 220px sidebar column. The visible result was the whole page squeezed into a
-   220px strip on the left with the rest of the viewport dead grey: worse than the gutter the
-   override was written to fix.
-   Zeroing the first track instead leaves .rz-body in column 2, which now spans the full width.
-   grid-template-columns is animatable, so this also gives the collapse a real transition.
-
-   Scoped to the desktop breakpoint. Below 769px the sidebar is an off-canvas drawer
-   (position: fixed, moved by transform) and the layout is a SINGLE column, so there is no track
-   to collapse. Without this guard the rule still applies there — `:has()` raises specificity
-   above the plain `.rz-layout` selector in the mobile block, and media queries add none — which
-   reinstated a two-track grid on phones and put the body in a zero-width column. */
+/* When signed out, no sidebar is rendered; zero the first track so .rz-body spans full width. */
 @media (min-width: 769px) {
-    .rz-layout:has(.rz-sidebar.app-sidebar--collapsed),
     .rz-layout:not(:has(.rz-sidebar)) {
         grid-template-columns: 0 1fr !important;
     }
@@ -533,21 +489,13 @@ a:focus-visible {
 }
 
 /* ─── Shell: mobile ──────────────────────────────────────────────────────────
-   Below 768px the sidebar becomes an off-canvas drawer. Collapsing the grid to
-   a single column is the part that matters: translating the sidebar off-screen
-   while leaving a 220px track in place left a dead gutter and squeezed the body
-   into the remainder. */
+   At <= 768px the left sidebar is replaced by BottomNav and the layout collapses to one column. */
 @media (max-width: 768px) {
     .rz-layout {
         grid-template-columns: 1fr !important;
         grid-template-rows: var(--shell-header-height) 1fr !important;
     }
 
-    /* Fixed height, not `height: auto; min-height`. The scrim below is positioned with
-       `inset: var(--shell-header-height) 0 0 0`, so an auto-height header that grew (long brand
-       text wrapping) put the scrim's top edge above the header's real bottom and the drawer
-       overlay painted across the header. Keeping the row exactly one --shell-header-height tall
-       makes the scrim offset correct by construction; the brand truncates instead of wrapping. */
     .rz-header {
         grid-column: 1 !important;
         height: var(--shell-header-height);
@@ -557,38 +505,19 @@ a:focus-visible {
 
     .rz-sidebar,
     .rz-sidebar-responsive {
-        position: fixed !important;
-        top: var(--shell-header-height);
-        bottom: 0;
-        left: 0;
-        z-index: 900;
-        transform: translateX(-100%);
-        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18);
-    }
-
-    .rz-sidebar.app-sidebar--open {
-        transform: translateX(0);
+        display: none !important;
     }
 
     .rz-body {
         grid-column: 1 !important;
         grid-row: 2 !important;
     }
-}
 
-/* The build stamp (.po-version, po-tokens.css) is the last item in .rz-body. On a phone the column keeps clear of the
-   fixed bottom bar, so neither the stamp nor the page's end hides under it. */
-@media (max-width: 768px) {
+    /* Keep the scrolling column (and .po-version at its end) clear of the fixed bottom bar. */
     body:has(.bottom-nav) .rz-body {
         padding-bottom: calc(3.25rem + env(safe-area-inset-bottom));
     }
 }
-
-/* The mobile bottom-nav bar lived here. It was a second copy of the drawer's six destinations,
-   fixed over the content on every phone viewport, and its `.app-content` padding-bottom override
-   existed only to keep the page clear of it. Deleted with the bar — the drawer is one tap away
-   behind the header's toggle, and it does not permanently consume 56px of a phone screen. */
 
 /* Elevated card boundaries in dark mode */
 @media (prefers-color-scheme: dark) {
@@ -1292,16 +1221,6 @@ a:focus-visible {
     position: absolute;
     right: 0.75rem;
     top: 0.5rem;
-}
-
-.blazor-error-boundary {
-    background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=) no-repeat 1rem/1.8rem, var(--po-danger-fill);
-    padding: 1rem 1rem 1rem 3.7rem;
-    color: white;
-}
-
-.blazor-error-boundary::after {
-    content: "An error has occurred."
 }
 
 .loading-progress {

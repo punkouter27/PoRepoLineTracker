@@ -1,21 +1,13 @@
 # AGENTS.md — PoRepoLineTracker
 
-For UNITE model and brain work, follow the shared guidance in `../PoPunkouterSoftware/docs/unite/docs/AGENTS-SECTION.md`.
-
 ## 1. Standard
 
-This repo owns every file in it. Nothing here is generated from, synced with, or required to stay identical to
-another repository. Headers like "SAME FILE IN EVERY PO …", "Generated from po-shared … DO NOT EDIT", and scripts
-that copy files into or check other repos are forbidden. Only Azure resources in the `PoShared` resource group
-may be shared.
+This repo is one of several independent Po apps. It follows the conventions below, but it owns every file:
+nothing is generated from, synced with, or required to stay identical to another repository. Headers like
+"SAME FILE IN EVERY PO …", "Generated from po-shared … DO NOT EDIT", and scripts that copy files into or
+check other repos are forbidden. Azure resources may be shared through the `PoShared` resource group; code may not.
 
 The Po Web App Standard follows (repo-specific exceptions are under "Repo-specific notes").
-
-
-This repo is one of several independent Po apps. It follows the conventions below, but it owns every file:
-nothing is generated from, synced with, or required to stay identical to another repository. Change anything
-here freely; only the *conventions* are common, never the code. Azure resources may be shared through the
-`PoShared` resource group; code may not.
 
 ### Repo skeleton
 ```
@@ -158,7 +150,7 @@ dotnet build PoRepoLineTracker.slnx                           # warnings are err
 dotnet run --project src/PoRepoLineTracker.Api --launch-profile https   # https://localhost:5001, hosts the WASM client too
 
 dotnet test tests/PoRepoLineTracker.Unit                      # 267 tests; CI runs it
-dotnet test tests/PoRepoLineTracker.Integration               # 41 tests; CI runs it. Testcontainers Azurite when Docker runs, in-memory substitutes (with a message) when not
+dotnet test tests/PoRepoLineTracker.Integration               # 44 tests; CI runs it. Testcontainers Azurite when Docker runs, in-memory substitutes (with a message) when not
 dotnet test tests/PoRepoLineTracker.E2EAPI                    # 25 tests; needs the app running
 dotnet test tests/PoRepoLineTracker.E2EUI                     # 27 tests; needs the app running + `playwright.ps1 install` once
 # Both E2E tiers SKIP every test when nothing answers at E2E_BASE_URL (API default http://localhost:5002,
@@ -194,13 +186,13 @@ One deployable: `PoRepoLineTracker.Api` (ASP.NET Core 10 minimal APIs) serves th
 
 - `.github/workflows/deploy.yml` is the only workflow. A push to `master` checks formatting
   (`dotnet format --verify-no-changes`), builds Release (warnings are errors), runs the Unit tier (267 tests) and
-  the Integration tier (41 tests, Testcontainers Azurite on the runner's Docker), publishes, deploys and waits for
+  the Integration tier (44 tests, Testcontainers Azurite on the runner's Docker), publishes, deploys and waits for
   `/health/live` to report the pushed commit in `X-Commit`. A red check stops the deploy and the live site keeps its
   last good build. E2E tiers, Bicep (`scripts/ci-checks.ps1`) and `scripts/post-deploy-smoke.ps1` run locally.
   There is no infra job, rollback or PR build. Nothing is deployed by hand.
 - Azure sign-in is GitHub OIDC (the `gh-<repo>-deploy` app). Its IDs are repo **variables** `AZURE_CLIENT_ID`,
-  `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`; the App Service name is `AZURE_WEBAPP_NAME`. Never move them to
-  secrets or write resource names into workflows.
+  `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`; the App Service and resource group are `AZURE_WEBAPP_NAME` and
+  `AZURE_RESOURCE_GROUP`. Never move them to secrets or write resource names into workflows.
 - Every permission the app and CI need lives in `scripts/ensure-azure-access.ps1`. A role granted by hand and not
   added there is a bug: the next re-provision loses it.
 - Tests pass on any machine: no drive-letter, temp-folder or working-directory assumptions, and no live config value

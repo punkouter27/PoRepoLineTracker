@@ -40,7 +40,7 @@ internal static class SimilarityEndpoints
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
 
-            var texts = await GetTextsAsync(userId, repositoryData, userService, gitHub, cache, cancellationToken);
+            var texts = await GetTextsAsync(userId, repositoryData, userService, gitHub, cache, cancellationToken, repositoryId);
             var similar = Rank(texts, repositoryId);
             return similar is null ? Results.NotFound($"Repository {repositoryId} not found.") : Results.Ok(similar);
         })
@@ -52,7 +52,11 @@ internal static class SimilarityEndpoints
     /// <summary>The target's nearest neighbours among <paramref name="texts"/>; null when the target is not one of them.</summary>
     internal static List<SimilarRepositoryDto>? Rank(IReadOnlyList<RepositoryText> texts, RepositoryId target)
     {
-        var index = texts.ToList().FindIndex(t => t.Id == target);
+        var index = -1;
+        for (var i = 0; i < texts.Count; i++)
+        {
+            if (texts[i].Id == target) { index = i; break; }
+        }
         if (index < 0) return null;
 
         var vectors = RepositorySimilarity.Vectorize([.. texts.Select(t => t.Text)]);
@@ -70,9 +74,11 @@ internal static class SimilarityEndpoints
 
     internal static async Task<List<RepositoryText>> GetTextsAsync(
         UserId userId, IRepositoryDataService repositoryData, IUserService userService, IGitHubService gitHub,
-        HybridCache cache, CancellationToken cancellationToken)
+        HybridCache cache, CancellationToken cancellationToken, RepositoryId? requiredId = null)
     {
         var rows = await repositoryData.GetAllRepositoriesWithCommitsAsync(userId);
+        // Short-circuit before fetching GitHub metadata if the requested repository isn't in the user's portfolio.
+        if (requiredId is { } id && !rows.Any(r => r.Repository.Id == id)) return [];
         var token = await userService.ResolveGitHubTokenAsync(userId);
         var texts = new RepositoryText[rows.Count];
 

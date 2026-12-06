@@ -14,7 +14,6 @@ public class UserService : IUserService
 {
     private readonly TableClient _userTableClient;
     private readonly ILogger<UserService> _logger;
-    private bool _tableInitialized;
 
     /// <summary>
     /// Encrypts the GitHub access token at rest. It is a live `repo`-scope credential — read
@@ -37,18 +36,14 @@ public class UserService : IUserService
 
     private async Task EnsureTableExistsAsync()
     {
-        if (!_tableInitialized)
+        try
         {
-            try
-            {
-                await _userTableClient.CreateIfNotExistsAsync();
-                _tableInitialized = true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error ensuring user table exists: {ErrorMessage}", ex.Message);
-                throw;
-            }
+            await TableInitializer.EnsureCreatedAsync(_userTableClient);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error ensuring user table exists: {ErrorMessage}", ex.Message);
+            throw;
         }
     }
 
@@ -59,7 +54,7 @@ public class UserService : IUserService
         try
         {
             // Query by Id property since RowKey is GitHubId
-            var query = _userTableClient.QueryAsync<UserEntity>(e => e.Id == userId.Value);
+            var query = _userTableClient.QueryAsync<UserEntity>(e => e.PartitionKey == "USER" && e.Id == userId.Value);
             await foreach (var entity in query)
             {
                 return ToUser(entity);
@@ -100,10 +95,6 @@ public class UserService : IUserService
             {
                 return ToUser(response.Value);
             }
-            return null;
-        }
-        catch (RequestFailedException ex) when (ex.Status == 404)
-        {
             return null;
         }
         catch (Exception ex)
@@ -155,7 +146,7 @@ public class UserService : IUserService
         await EnsureTableExistsAsync();
 
         // By Id, like GetUserByIdAsync: the RowKey is the GitHub id, which the caller does not hold.
-        await foreach (var entity in _userTableClient.QueryAsync<UserEntity>(e => e.Id == userId.Value))
+        await foreach (var entity in _userTableClient.QueryAsync<UserEntity>(e => e.PartitionKey == "USER" && e.Id == userId.Value))
         {
             await _userTableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey, ETag.All);
         }

@@ -2,10 +2,12 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using PoRepoLineTracker.Api.Features.CodeHealth;
 using PoRepoLineTracker.Api.Features.Contributors;
-using PoRepoLineTracker.Api.Features.Insights;
-using PoRepoLineTracker.Api.Features.Repositories;
 using PoRepoLineTracker.Api.Features.Diagnostics;
+using PoRepoLineTracker.Api.Features.Insights;
+using PoRepoLineTracker.Api.Features.PullRequests;
+using PoRepoLineTracker.Api.Features.Repositories;
 using PoRepoLineTracker.Api.Hubs;
+using PoRepoLineTracker.Api.Platform;
 using Microsoft.AspNetCore.HttpOverrides;
 using Azure.Identity;
 
@@ -57,14 +59,8 @@ public static class InfrastructureServiceExtensions
             });
         });
 
-        // Source-generated JSON metadata ahead of the reflection resolver.
-        //
-        // Inserting at index 0 means every type declared in AppJsonSerializerContext (i.e. every
-        // wire contract) is resolved from generated metadata; the default reflection resolver
-        // stays behind it as the tail so the dev-only client-log endpoint, whose payload carries
-        // a Dictionary<string, object>, still binds. Server-side there is no trimming benefit to
-        // removing that tail — the client is where the reflection-free path matters, and it uses
-        // AppJsonOptions.Default, which has no fallback at all.
+        // Source-generated JSON metadata ahead of the reflection resolver: every wire contract is
+        // declared in AppJsonSerializerContext (zero reflection on the client).
         //
         // PropertyNameCaseInsensitive is no longer set here: JsonSerializerDefaults.Web (which
         // minimal APIs already apply, and which the generated context declares) implies it.
@@ -103,19 +99,10 @@ public static class InfrastructureServiceExtensions
             options.HeaderName = "X-CSRF-TOKEN";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-
-            if (requireSecureCookies)
-            {
-                // The prefix defends against a sibling subdomain overwriting the cookie — a real
-                // concern for a deployed origin, and not one on localhost.
-                options.Cookie.Name = "__Host-PoRepoLineTracker.Antiforgery";
-                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-            }
-            else
-            {
-                options.Cookie.Name = "PoRepoLineTracker.Antiforgery";
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            }
+            options.Cookie.Name = PoPlatform.AntiforgeryCookieName(requireSecureCookies);
+            options.Cookie.SecurePolicy = requireSecureCookies
+                ? CookieSecurePolicy.Always
+                : CookieSecurePolicy.SameAsRequest;
         });
 
         // HybridCache is the single caching abstraction. It is in-memory only here
@@ -217,7 +204,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<GetCodeHealthQueryHandler>();
         services.AddScoped<GetCodeHealthTrendQueryHandler>();
         services.AddScoped<GetPortfolioCodeHealthQueryHandler>();
-        services.AddScoped<PoRepoLineTracker.Api.Features.PullRequests.GetPullRequestMetricsQueryHandler>();
+        services.AddScoped<GetPullRequestMetricsQueryHandler>();
         // Weekly digest: its store, builder, sender, hourly sweep and SSRF-guarded webhook client.
         services.AddWeeklyDigest();
 
@@ -255,7 +242,7 @@ public static class InfrastructureServiceExtensions
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
         });
 
-        // Forwarded headers for Azure Container Apps reverse proxy
+        // Forwarded headers for Azure App Service reverse proxy
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;

@@ -579,7 +579,7 @@ public sealed class GitHubService : IGitHubService, IDisposable
                     $"user/repos?type=owner&sort=name&direction=asc&per_page={pageSize}&page={page}");
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
 
-                var response = await _httpClient.SendAsync(request);
+                using var response = await _httpClient.SendAsync(request);
                 response.EnsureSuccessStatusCode();
 
                 var jsonContent = await response.Content.ReadAsStringAsync();

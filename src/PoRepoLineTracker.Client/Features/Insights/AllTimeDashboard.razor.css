@@ -11,19 +11,9 @@
    extra abstractions paid for themselves the moment the same tile was wanted on another page —
    one place to fix the tile, not three. */
 
-::deep .ins-title.ins-title {
-    margin: 0 !important;
-    font-weight: 700 !important;
-}
-
 ::deep .ins-lede.ins-lede {
     margin: 0 !important;
     color: var(--text-secondary) !important;
-}
-
-::deep .ins-muted.ins-muted {
-    margin: 0 !important;
-    color: var(--text-muted) !important;
 }
 
 /* ─── Activity: one contribution calendar per active year, stacked ───────── */

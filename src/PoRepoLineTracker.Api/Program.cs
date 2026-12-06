@@ -62,12 +62,12 @@ namespace PoRepoLineTracker.Api
                 }
                 catch (Exception ex) when (ex is Azure.Identity.CredentialUnavailableException or System.AggregateException)
                 {
-                    Log.Warning(ex, "Azure Key Vault unavailable — secrets must come from user-secrets, environment variables, or appsettings.Development.local.json. KeyVault:Uri={KeyVaultUrl}", keyVaultUrl);
+                    Log.Warning(ex, "Azure Key Vault unavailable — secrets must come from environment variables or appsettings.Development.local.json. KeyVault:Uri={KeyVaultUrl}", keyVaultUrl);
                 }
             }
             else
             {
-                Log.Warning("KeyVault:Uri not configured — secrets must come from user-secrets or environment variables");
+                Log.Warning("KeyVault:Uri not configured — secrets must come from environment variables or appsettings.Development.local.json");
             }
 
             // Local developer override (not committed).
@@ -213,7 +213,7 @@ namespace PoRepoLineTracker.Api
             app.UseAuthorization();
             app.UseRateLimiter();
 
-            // Production Auth Enforcement: require Microsoft/GitHub OAuth in Production.
+            // Production Auth Enforcement: require GitHub OAuth in Production.
             // In Development this is a no-op (GUEST mode and local testing still work).
             app.UseMiddleware<ProductionAuthEnforcementMiddleware>();
 

@@ -60,7 +60,7 @@ public sealed class CodeHealthSnapshotStore : ICodeHealthSnapshotStore
 
         try
         {
-            await _table.CreateIfNotExistsAsync();
+            await TableInitializer.EnsureCreatedAsync(_table);
 
             await foreach (var entity in _table.QueryAsync<CodeHealthSnapshotEntity>(e => e.PartitionKey == partition))
             {
@@ -85,7 +85,7 @@ public sealed class CodeHealthSnapshotStore : ICodeHealthSnapshotStore
     {
         try
         {
-            await _table.CreateIfNotExistsAsync();
+            await TableInitializer.EnsureCreatedAsync(_table);
             snapshot.ScoringVersion = CurrentScoringVersion;
             await _table.UpsertEntityAsync(snapshot, TableUpdateMode.Replace);
         }
@@ -104,14 +104,16 @@ public sealed class CodeHealthSnapshotStore : ICodeHealthSnapshotStore
 
         try
         {
-            await _table.CreateIfNotExistsAsync();
+            await TableInitializer.EnsureCreatedAsync(_table);
 
-            var stale = new List<CodeHealthSnapshotEntity>();
-            await foreach (var entity in _table.QueryAsync<CodeHealthSnapshotEntity>(e => e.PartitionKey == partition))
+            var stale = new List<TableEntity>();
+            await foreach (var entity in _table.QueryAsync<TableEntity>(
+                               e => e.PartitionKey == partition, select: ["PartitionKey", "RowKey"]))
                 stale.Add(entity);
 
-            foreach (var entity in stale)
-                await _table.DeleteEntityAsync(entity.PartitionKey, entity.RowKey, ETag.All);
+            foreach (var batch in stale.Chunk(100))
+                await _table.SubmitTransactionAsync(
+                    batch.Select(e => new TableTransactionAction(TableTransactionActionType.Delete, e, ETag.All)));
         }
         catch (RequestFailedException ex)
         {

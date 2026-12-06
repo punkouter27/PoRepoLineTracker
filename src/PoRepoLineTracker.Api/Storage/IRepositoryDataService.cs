@@ -52,5 +52,4 @@ public interface IRepositoryDataService
     /// removed — once the rows are gone, nothing else records which clones were this user's.
     /// </summary>
     Task<IReadOnlyList<GitHubRepository>> RemoveAllRepositoriesAsync(UserId userId);
-    Task CheckConnectionAsync();
 }

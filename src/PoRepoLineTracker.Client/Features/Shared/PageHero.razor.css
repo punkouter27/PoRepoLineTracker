@@ -67,7 +67,7 @@
        range selector — and `flex: 1 1 0` shrank those below their label: "Export" clipped to
        "Expo" at 390px and the range pills squeezed into each other. */
     .page-hero__actions ::deep > .rz-button {
-        flex: 1 1 0;
+        flex: 1 1 8rem;
         justify-content: center;
     }
 

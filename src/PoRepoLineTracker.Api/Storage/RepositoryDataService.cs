@@ -3,11 +3,10 @@ using Azure.Data.Tables;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using System.IO;
 
 namespace PoRepoLineTracker.Api.Storage;
 
-public class RepositoryDataService : IRepositoryDataService, IDisposable
+public class RepositoryDataService : IRepositoryDataService
 {
     private readonly TableClient _repositoryTableClient;
     private readonly TableClient _commitLineCountTableClient;
@@ -29,10 +28,6 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
     private ValueTask ForgetCommitsAsync(RepositoryId repositoryId) =>
         _cache?.RemoveAsync(CommitsKey(repositoryId)) ?? ValueTask.CompletedTask;
 
-    // SemaphoreSlim(1,1) prevents concurrent background tasks from double-initializing tables
-    private readonly SemaphoreSlim _initLock = new(1, 1);
-    private volatile bool _tablesInitialized;
-
     public RepositoryDataService(TableServiceClient tableServiceClient, IConfiguration configuration, ILogger<RepositoryDataService> logger, HybridCache? cache = null)
     {
         _logger = logger;
@@ -46,23 +41,15 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
 
     private async Task EnsureTablesExistAsync()
     {
-        if (_tablesInitialized) return;
-        await _initLock.WaitAsync();
         try
         {
-            if (_tablesInitialized) return; // double-check after acquiring lock
-            await _repositoryTableClient.CreateIfNotExistsAsync();
-            await _commitLineCountTableClient.CreateIfNotExistsAsync();
-            _tablesInitialized = true;
+            await TableInitializer.EnsureCreatedAsync(_repositoryTableClient);
+            await TableInitializer.EnsureCreatedAsync(_commitLineCountTableClient);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error ensuring tables exist: {ErrorMessage}", ex.Message);
             throw;
-        }
-        finally
-        {
-            _initLock.Release();
         }
     }
 
@@ -224,25 +211,14 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
     // repository in one query. The analysis handler pre-loads that set and looks SHAs up in it;
     // nothing else ever called this.
 
-    public async Task CheckConnectionAsync()
-    {
-        await EnsureTablesExistAsync();
-        _logger.LogInformation("Checking Azure Table Storage connection.");
-        // Attempt a simple query to check connectivity
-        await foreach (var _ in _repositoryTableClient.QueryAsync<TableEntity>(maxPerPage: 1))
-        {
-            // Just iterate once to ensure connection is established
-            break;
-        }
-        _logger.LogInformation("Azure Table Storage connection successful.");
-    }
-
     public async Task DeleteCommitLineCountsForRepositoryAsync(RepositoryId repositoryId)
     {
         await EnsureTablesExistAsync();
         _logger.LogInformation("Deleting all commit line counts for repository {RepositoryId} from Table Storage.", repositoryId);
-        var entitiesToDelete = new List<CommitLineCountEntity>();
-        await foreach (var entity in _commitLineCountTableClient.QueryAsync<CommitLineCountEntity>(e => e.PartitionKey == repositoryId.ToString()))
+        var partition = repositoryId.ToString();
+        var entitiesToDelete = new List<TableEntity>();
+        await foreach (var entity in _commitLineCountTableClient.QueryAsync<TableEntity>(
+                           e => e.PartitionKey == partition, select: ["PartitionKey", "RowKey"]))
         {
             entitiesToDelete.Add(entity);
         }
@@ -342,14 +318,14 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         try
         {
             var rowKey = $"{owner}_{name}";
-            var entity = await _repositoryTableClient.GetEntityAsync<GitHubRepositoryEntity>(userId.ToString(), rowKey);
+            var response = await _repositoryTableClient.GetEntityIfExistsAsync<GitHubRepositoryEntity>(userId.ToString(), rowKey);
+            if (!response.HasValue || response.Value is null)
+            {
+                _logger.LogInformation("Repository with Owner {Owner} and Name {Name} not found for user {UserId}.", owner, name, userId);
+                return null;
+            }
             _logger.LogInformation("Found repository {RepoName} by Owner {Owner} and Name {Name} for user {UserId}.", name, owner, name, userId);
-            return entity.Value.ToDomainModel();
-        }
-        catch (RequestFailedException ex) when (ex.Status == 404)
-        {
-            _logger.LogInformation("Repository with Owner {Owner} and Name {Name} not found for user {UserId}.", owner, name, userId);
-            return null;
+            return response.Value.ToDomainModel();
         }
         catch (Exception ex)
         {
@@ -381,7 +357,7 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
             .GroupBy(c => c.CommitDate.Date)
             .Select(g =>
             {
-                var last = g.OrderByDescending(c => c.CommitDate).First();
+                var last = g.Last();
                 // A snapshot predating the split has neither column; report it as null, never 0.
                 var split = last.CommentLines is not null && last.BlankLines is not null;
                 return new DailyLineCountDto
@@ -449,25 +425,13 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         {
             _logger.LogInformation("Found {Count} repository entities to delete for user {UserId}.", entitiesToDelete.Count, userId);
 
-            // Delete entities in parallel batches for better performance
-            const int batchSize = 100;
-            var batches = entitiesToDelete
-                .Select((entity, index) => new { entity, index })
-                .GroupBy(x => x.index / batchSize)
-                .Select(g => g.Select(x => x.entity).ToList());
-
-            foreach (var batch in batches)
+            // All rows belong to userId's partition, so 100-row entity group transactions delete them
+            // in one round-trip per batch. ETag.All avoids 412 conflicts on concurrent writes.
+            foreach (var batch in entitiesToDelete.Chunk(100))
             {
-                // ETag.All, not entity.ETag: this is an unconditional purge, so a write that
-                // lands between the partition read and this delete must not abort it. Passing
-                // the stale ETag made any concurrent update fail the whole call with a 412
-                // ("The update condition specified in the request was not satisfied") — surfacing
-                // as an intermittent 500 from DELETE /api/repositories/all.
-                var deleteTasks = batch.Select(entity =>
-                    _repositoryTableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey, ETag.All));
-
-                await Task.WhenAll(deleteTasks);
-                _logger.LogDebug("Deleted batch of {Count} repository entities.", batch.Count);
+                await _repositoryTableClient.SubmitTransactionAsync(
+                    batch.Select(entity => new TableTransactionAction(TableTransactionActionType.Delete, entity, ETag.All)));
+                _logger.LogDebug("Deleted batch of {Count} repository entities.", batch.Length);
             }
 
             _logger.LogInformation("Successfully deleted {Count} repository entities for user {UserId}.", entitiesToDelete.Count, userId);
@@ -476,11 +440,5 @@ public class RepositoryDataService : IRepositoryDataService, IDisposable
         {
             _logger.LogInformation("No repository entities found to delete for user {UserId}.", userId);
         }
-    }
-
-    public void Dispose()
-    {
-        _initLock.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

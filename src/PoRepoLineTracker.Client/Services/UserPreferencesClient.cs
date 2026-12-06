@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using PoRepoLineTracker.Shared.Domain;
 using PoRepoLineTracker.Shared.Serialization;
 
@@ -41,7 +40,7 @@ public sealed class UserPreferencesClient(HttpClient httpClient) : IDisposable
 
     public async Task<UserPreferences> SaveAsync(UserPreferences preferences, CancellationToken cancellationToken = default)
     {
-        var response = await httpClient.PutAppJsonAsync(
+        using var response = await httpClient.PutAppJsonAsync(
             "/api/settings/user-preferences", preferences, AppJsonSerializerContext.Default.UserPreferences, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {

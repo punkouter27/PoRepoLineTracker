@@ -14,13 +14,25 @@ public class SecurityHeadersMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<SecurityHeadersMiddleware> _logger;
-    private readonly bool _isDevelopment;
+    private readonly string _cspHeader;
 
     public SecurityHeadersMiddleware(RequestDelegate next, ILogger<SecurityHeadersMiddleware> logger, IHostEnvironment environment)
     {
         _next = next;
         _logger = logger;
-        _isDevelopment = environment.IsDevelopment();
+        var scriptSrc = environment.IsDevelopment()
+            ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; "
+            : "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; ";
+        _cspHeader = "default-src 'self'; " +
+                     scriptSrc +
+                     "style-src 'self' 'unsafe-inline'; " +    // Radzen sets inline styles
+                     "img-src 'self' data: https:; " +         // GitHub avatars
+                     "font-src 'self'; " +                     // self-hosted fonts + Radzen Material Symbols
+                     "connect-src 'self' wss:; " +             // /hubs/analysis WebSocket
+                     "worker-src 'self'; " +
+                     "manifest-src 'self'; " +
+                     "frame-ancestors 'none'; " +
+                     "upgrade-insecure-requests;";
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -42,39 +54,8 @@ public class SecurityHeadersMiddleware
         // strict-origin-when-cross-origin: Send origin only on cross-origin requests
         context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
 
-        // Content-Security-Policy (CSP): Restricts sources of content that can be loaded
-        //
-        // script-src used to be "'self' 'unsafe-inline' 'unsafe-eval' https:" — any script from
-        // any HTTPS host, plus eval, which is no XSS protection at all. Blazor WASM needs only
-        // 'wasm-unsafe-eval' (compile WebAssembly, not eval strings). 'unsafe-inline' stays only
-        // because Radzen renders inline event-handler attributes (e.g. onfocus="Radzen.blur(this,
-        // event)"); the app's own pages have no inline script (index.html's helpers are js/boot.js).
-        // Dropping it was tried 2026-11-30 and broke Radzen inputs (E2EUI CSP errors).
-        // Development keeps the loose form: the debugger/hot-reload use eval and the Scalar API
-        // reference loads from a CDN.
-        var scriptSrc = _isDevelopment
-            ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; "
-            : "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; ";
-        var cspHeader = "default-src 'self'; " +
-                        scriptSrc +
-                        "style-src 'self' 'unsafe-inline'; " +    // Radzen sets inline styles
-                        "img-src 'self' data: https:; " +    // GitHub avatars
-                        "font-src 'self'; " +    // fonts ship with Radzen under _content/
-                                                 // wss: is listed explicitly for the /hubs/analysis WebSocket. CSP 3 treats
-                                                 // 'self' as covering a same-origin ws/wss upgrade, but that was clarified
-                                                 // late and engines disagreed for years — an omitted scheme here fails as a
-                                                 // silently blocked connection, so it is named rather than assumed.
-                        "connect-src 'self' wss:; " +
-                        // Both named rather than left to fall back, for the same reason wss: is.
-                        // worker-src falls back through child-src to script-src, and manifest-src
-                        // falls back to default-src; a blocked service worker fails as "the install
-                        // button never appears", which is close to undiagnosable.
-                        "worker-src 'self'; " +
-                        "manifest-src 'self'; " +
-                        "frame-ancestors 'none'; " +
-                        "upgrade-insecure-requests;";
-
-        context.Response.Headers["Content-Security-Policy"] = cspHeader;
+        // Content-Security-Policy (CSP): precomputed once at middleware construction.
+        context.Response.Headers["Content-Security-Policy"] = _cspHeader;
 
         // Permissions-Policy (formerly Feature-Policy): Controls browser features
         // Restrict certain APIs to prevent misuse
@@ -97,7 +78,8 @@ public class SecurityHeadersMiddleware
         // Prevents the browser from prefetching DNS queries
         context.Response.Headers["X-DNS-Prefetch-Control"] = "off";
 
-        _logger.LogDebug("Security headers applied to response for path {Path}", context.Request.Path);
+        if (_logger.IsEnabled(LogLevel.Debug))
+            _logger.LogDebug("Security headers applied to response for path {Path}", context.Request.Path);
 
         await _next(context);
     }

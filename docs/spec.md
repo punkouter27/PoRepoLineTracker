@@ -26,7 +26,7 @@ Secondary: counted file types (`/api/settings/user-preferences`), appearance & e
 
 ## 3. Tech stack
 
-- **.NET 10** (`global.json`, `rollForward: latestMinor`). Versions of every package are in `Directory.Packages.props` (central management, transitive pinning); no `Version` on a `PackageReference`.
+- **.NET 10** (`global.json`, `rollForward: latestFeature`). Versions of every package are in `Directory.Packages.props` (central management, transitive pinning); no `Version` on a `PackageReference`.
 - **Client:** Blazor WebAssembly + Radzen.Blazor, `PublishTrimmed`, trim analyzer on. Every wire type is in `Shared/Serialization/AppJsonSerializerContext`.
 - **API:** ASP.NET Core minimal APIs. Not published as Native AOT (Key Vault configuration and some server dependencies are not AOT-safe), but built with `EnableTrimAnalyzer` + `EnableAotAnalyzer`, the Request Delegate Generator and the configuration-binding generator, so new reflection is a build error. Server-only JSON is in `ApiJsonContext`.
 - **Git:** the `git` CLI only. `GitClient` runs clone, fetch, `log` and `--numstat`; `GitObjectReader` reads trees and blobs through one long-lived `git cat-file --batch`. No native git library (LibGit2Sharp crashed with SIGABRT on App Service Linux).
@@ -61,10 +61,11 @@ src/
                                   SourceLineCounter, CommentSyntax, CodeMetricsAnalyzer, CodeHealthScoring
     Auth/                         GitHub OAuth, FakeAuthHandler (Dev/Test only), RepositoryOwnership
     Features/<Slice>/             vertical slices: Antiforgery, Auth, CodeHealth, Contributors, Dev,
-                                  Diagnostics, GitHub, Insights, Repositories, Settings
+                                  Diagnostics, GitHub, Insights, PullRequests, Repositories, Settings, Similarity
     Hubs/                         SignalR analysis hub (outside /api by design)
     Middleware/                   ApiNotFound, Antiforgery, ProductionAuthEnforcement, SecurityHeaders,
                                   ExceptionHandling, LogEnrichment
+    Platform/                     PoPlatform (app name, cookie names, liveness probe, build version/commit)
     Storage/                      Table Storage services and entities
     Telemetry/                    OpenTelemetry wiring
   PoRepoLineTracker.Client/
@@ -76,7 +77,7 @@ src/
 tests/                            Unit, Integration, E2EAPI, E2EUI
 infra/                            main.bicep + main.bicepparam, modules/
 scripts/                          setup.ps1, ensure-azure-access.ps1 (every role the app and CI need),
-                                  ci-checks.ps1 (compiles the Bicep), post-deploy-smoke.ps1
+                                  ci-checks.ps1 (compiles the Bicep), post-deploy-smoke.ps1, run-e2e.ps1, screenshots.ps1
 ```
 
 Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (App Service startup; installs `git`), `PrefixKeyVaultSecretManager.cs` (strips the `PoRepoLineTracker--` secret prefix), `appsettings.Development.local.json.template` (copy for per-machine OAuth credentials; loads after Key Vault).
@@ -110,8 +111,8 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - **Middleware order:** static files → `ApiNotFoundMiddleware` (404 for unmatched `/api` GETs; a middleware, never a catch-all route) → authentication → authorization → rate limiting → `ProductionAuthEnforcementMiddleware` (redirects anonymous page requests to `/login` in Production) → `AntiforgeryMiddleware` (after authorization, so an anonymous write gets 401, not 400).
 - **Security headers** (`SecurityHeadersMiddleware`) and CSP outside Development: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'` (`'unsafe-inline'` only for Radzen's inline event-handler attributes), same-origin styles and fonts, `connect-src 'self' wss:`.
 - **Cookies:** HTTPS-only outside Development; the `__Host-` antiforgery cookie is keyed on `Security:RequireSecureCookies`, not the environment name.
-- **Validation at trust boundaries:** owner/name restricted to GitHub's character set (`Shared/RepositoryValidators`); every submitting form (Add extension, extension row edit, Save preferences, Delete-account confirmation, bulk add) validates with a FluentValidation validator in `Shared/RepositoryValidators.cs`, shown inline through `Client/Layout/FluentValidationValidator`, with the submit disabled while it runs; `PUT /api/settings/user-preferences` and `POST /api/repositories/bulk` return `ValidationProblem` from the same validators (2026-11-17); the clone URL is always built server-side (`GitHubRepository.CloneUrlFor`), never accepted from a caller, because the user's token is embedded in it. `returnUrl` on `/auth/login` must be local. Ownership and authorization are checked before storage.
-- **Anonymous surface** is exactly: antiforgery token, `/auth/*`, `/health`, `/health/live`, `/badge/*`, `/share/*`, the webhook receiver and the SPA fallback. `AuthorizationFallbackTests` pins the list.
+- **Validation at trust boundaries:** owner/name restricted to GitHub's character set (`Shared/Models/RepositoryValidators.cs`); every submitting form (Add extension, extension row edit, Save preferences, Delete-account confirmation, bulk add) validates with a FluentValidation validator in `Shared/Models/RepositoryValidators.cs`, shown inline through `Client/Features/Shared/FluentValidationValidator.cs`, with the submit disabled while it runs; `PUT /api/settings/user-preferences` and `POST /api/repositories/bulk` return `ValidationProblem` from the same validators (2026-11-17); the clone URL is always built server-side (`GitHubRepository.CloneUrlFor`), never accepted from a caller, because the user's token is embedded in it. `returnUrl` on `/auth/login` must be local. Ownership and authorization are checked before storage.
+- **Anonymous surface** is exactly: antiforgery token, `/api/diag`, `/auth/*`, `/health`, `/health/live`, `/badge/*`, `/share/*`, the webhook receiver and the SPA fallback. `AuthorizationFallbackTests` pins the list.
 - **Rate limits:** 30/min per user on bulk-add, re-analyse (one and all) and the digest's "Send test now"; 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
 - **Tokens:** GitHub tokens are encrypted at rest (`IDataProtector`). The server PAT (`GitHub:PAT`) is used only in Development and Test.
 - **Trim-safe JSON:** every wire type has a `[JsonSerializable]` entry; the reflection resolver is unreachable from the client.
@@ -181,7 +182,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 **Insights**
 - The year view (`GET /api/insights/year/{year}?offset=<minutes>`, 1970..next year) uses the viewer's local days and hours (fixed offset for the year; `ponytail:` on DST). Totals are `RepositoryTotals` snapshots at the year's bounds; the streak is `CommitStreaks.Longest`. The card exports to PNG in the browser (SVG → canvas, `data:` URL because CSP has no `blob:`).
 - "All time" (`GET /api/insights/portfolio`) reads the whole history: lifetime totals, monthly trend (up to 36 points), the 10 largest commits ever, streaks, and language drift. The Repositories page reads its 30-day figures from the same response.
-- Both views draw GitHub-style contribution calendars (`Components/Charts/ContributionCalendar`): the year view one for its year (from `DailyCommits`, viewer-local days), "All time" one per active year, newest first (from `Activity`, UTC days, ten-year cap). Fixed thresholds 1–2 / 3–5 / 6–10 / 11+, GitHub's greens, days after today not drawn.
+- Both views draw GitHub-style contribution calendars (`Features/Charts/ContributionCalendar.razor`): the year view one for its year (from `DailyCommits`, viewer-local days), "All time" one per active year, newest first (from `Activity`, UTC days, ten-year cap). Fixed thresholds 1–2 / 3–5 / 6–10 / 11+, GitHub's greens, days after today not drawn.
 - Language drift is measured in share, not lines: a type's share can grow while it shrinks.
 - Contributor share is weighted by lines added, not averaged per commit.
 
@@ -209,7 +210,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 **Effects** (decoration, never on a data path)
 - `backdrop.js` (WebGL aurora behind the page), `fx.js` (sound, particle overlay, SVG filters, pointer surfaces), `city.js` (the year view's 3D city) and `file-city.js` (repository detail: one tower per file from `hotspots/{days}?all=true`; on Delete, with the Explore tab open, its towers topple outward for ~1.5 s, animated in `file-city-worker.js` (no library), while the delete request runs; skipped under reduced motion, effects off, no WebGL2, the city off screen, or the worker not ready 500 ms after the confirm). Pages call them through interop inside try/catch and pass lists as comma-joined strings. A page behaves the same if they never load.
 - Switches live in Settings → Appearance & effects: sound (`localStorage["sound"]`, off by default) and visual effects (`localStorage["fx"]` + `["backdrop"]` = `on`; OFF by default, applied on the next load). With effects off or under `prefers-reduced-motion` nothing animates: no backdrop, no particles, and the year view's city is a still picture.
-- Year in Review sound: the hero's own toggle (`localStorage["porepolinetracker:yearSound"]`, off by default) plays the year's days as notes while the city rebuilds (`js/yearsound.js`, `city.js` `replay`). Tone.js 15.1.22 is vendored in `wwwroot/lib/tone/` (MIT) and fetched only when sound starts; the service worker does not precache it. Its clock is `timeout`, since CSP `worker-src 'self'` refuses Tone's blob worker.
+- Year in Review sound: the hero's own toggle (`localStorage["porepolinetracker:yearSound"]`, off by default) plays the year's days as notes while the city rebuilds (`js/yearsound.js`, `city.js` `replay`) using native Web Audio triangle oscillators and a convolver reverb (zero external dependencies).
 - Growth chart timelapse: play/pause, a date scrubber and 1x/2x/4x replay the loaded history (no extra request); at the right-hand end the chart is the normal one. Under reduced motion it steps an eighth of the range per second and never starts on its own.
 - A finished analysis bursts from its grid row (`fx.supernova`, on the single completion path).
 
@@ -227,7 +228,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - Write without a valid antiforgery pair → 400 (after authorization, so anonymous writes get 401 first).
 - Another user's repository id → 403 via `RepositoryOwnership`.
 - Analysis queued or running → 409 `analysis_in_progress` for re-analyse, delete, remove-all, account delete and visibility.
-- App Insights or OTLP not configured → the app runs; `/diag` shows Telemetry export as Degraded "Not configured" (`TelemetrySettings` is the one resolver both use).
+- App Insights or OTLP not configured → the app runs; `/diag` shows Telemetry export as Off ("Telemetry export is not configured"; `TelemetrySettings` is the one resolver both use).
 - Webhook with a bad signature → 401; unknown repository → 404.
 - First E2EUI run on a machine → install Playwright browsers once.
 

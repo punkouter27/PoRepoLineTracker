@@ -127,12 +127,12 @@ public sealed class RepositoryWebhooks(
 
     private static string HooksPath(GitHubRepository r) => $"repos/{Uri.EscapeDataString(r.Owner)}/{Uri.EscapeDataString(r.Name)}/hooks";
 
-    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string token, HttpContent? content, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string token, HttpContent? content, CancellationToken cancellationToken)
     {
-        var request = new HttpRequestMessage(method, path) { Content = content };
+        using var request = new HttpRequestMessage(method, path) { Content = content };
         // Set on the request, so it replaces the client's default PAT header rather than joining it.
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return httpClientFactory.CreateClient("GitHubClient").SendAsync(request, cancellationToken);
+        return await httpClientFactory.CreateClient("GitHubClient").SendAsync(request, cancellationToken);
     }
 
     /// <summary>GitHub's <c>X-Hub-Signature-256</c> check: HMAC-SHA256 of the raw body, compared in constant time.</summary>

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using AspNet.Security.OAuth.GitHub;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
 using System.Security.Claims;
 
 namespace PoRepoLineTracker.Api.Extensions;
@@ -39,14 +40,7 @@ public static class AuthServiceExtensions
         // registration rather than sharing the production credential. Falls back to the production
         // key so a Development run still boots (with GitHub sign-in unusable) if the Dev secret
         // hasn't been set.
-        var ghClientId = environment.IsDevelopment()
-            ? configuration[ConfigKeys.GitHub.DevClientId] ?? configuration[ConfigKeys.GitHub.ClientId]
-            : configuration[ConfigKeys.GitHub.ClientId];
-        var ghClientSecret = environment.IsDevelopment()
-            ? configuration[ConfigKeys.GitHub.DevClientSecret] ?? configuration[ConfigKeys.GitHub.ClientSecret]
-            : configuration[ConfigKeys.GitHub.ClientSecret];
-
-        var isGitHubConfigured = !string.IsNullOrEmpty(ghClientId) && !string.IsNullOrEmpty(ghClientSecret);
+        var (ghClientId, ghClientSecret, isGitHubConfigured) = GitHubOAuthCredentials.Resolve(configuration, environment);
 
         var defaultChallengeScheme = isGitHubConfigured
             ? GitHubAuthenticationDefaults.AuthenticationScheme
@@ -164,7 +158,9 @@ public static class AuthServiceExtensions
                         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         return Task.CompletedTask;
                     }
-                    context.Response.Redirect(context.RedirectUri);
+                    // Always show GitHub's account picker so users with multiple accounts can choose
+                    // which GitHub identity to sign in with instead of silently reusing the active session.
+                    context.Response.Redirect(QueryHelpers.AddQueryString(context.RedirectUri, "prompt", "select_account"));
                     return Task.CompletedTask;
                 };
 

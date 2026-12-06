@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using PoRepoLineTracker.Shared.Domain;
 using PoRepoLineTracker.Shared.Models;
 using PoRepoLineTracker.Shared.Models.Dtos;
@@ -78,10 +77,10 @@ public sealed class RepoApiClient(HttpClient http)
         http.GetAppJsonAsync("/api/diag", AppJsonSerializerContext.Default.DiagReportDto, ct);
 
     public Task<List<CodeHealthSummaryDto>?> GetCodeHealthSummaryAsync(CancellationToken ct = default) =>
-        http.GetFromJsonAsync("api/code-health", AppJsonSerializerContext.Default.ListCodeHealthSummaryDto, ct);
+        http.GetAppJsonAsync("/api/code-health", AppJsonSerializerContext.Default.ListCodeHealthSummaryDto, ct);
 
     public Task<CodeHealthTrendDto?> GetCodeHealthTrendAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
-        http.GetFromJsonAsync($"api/code-health/{repositoryId}/trend", AppJsonSerializerContext.Default.CodeHealthTrendDto, ct);
+        http.GetAppJsonAsync($"/api/code-health/{repositoryId}/trend", AppJsonSerializerContext.Default.CodeHealthTrendDto, ct);
 
     public async Task<(CodeHealthDto? Report, HttpStatusCode Status)> GetCodeHealthAsync(RepositoryId repositoryId, CancellationToken ct = default)
     {
@@ -140,4 +139,31 @@ public sealed class RepoApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.AccountDeletedDto, ct), response.StatusCode);
     }
+
+    public Task<DigestSettingsDto?> GetDigestSettingsAsync(CancellationToken ct = default) =>
+        http.GetAppJsonAsync("/api/settings/digest", AppJsonSerializerContext.Default.DigestSettingsDto, ct);
+
+    public async Task<(DigestSettingsDto? Saved, HttpStatusCode Status, string? Error)> SaveDigestSettingsAsync(
+        DigestSettingsDto settings, CancellationToken ct = default)
+    {
+        using var response = await http.PutAppJsonAsync("/api/settings/digest", settings, AppJsonSerializerContext.Default.DigestSettingsDto, ct);
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.DigestSettingsDto, ct), response.StatusCode, null);
+
+        return (null, response.StatusCode, await FormatDigestErrorAsync(response, ct));
+    }
+
+    public async Task<(HttpStatusCode Status, string? Error)> SendTestDigestAsync(string? webhookUrl, CancellationToken ct = default)
+    {
+        using var response = await http.PostAppJsonAsync("/api/settings/digest/test",
+            new DigestSettingsDto { WebhookUrl = webhookUrl }, AppJsonSerializerContext.Default.DigestSettingsDto, ct);
+        return response.IsSuccessStatusCode
+            ? (response.StatusCode, null)
+            : (response.StatusCode, await FormatDigestErrorAsync(response, ct));
+    }
+
+    private static async Task<string> FormatDigestErrorAsync(HttpResponseMessage response, CancellationToken ct) =>
+        response.StatusCode == HttpStatusCode.TooManyRequests
+            ? "Too many requests. Try again in a minute."
+            : await ProblemDetailsParser.TryExtractDetailAsync(response, ct) ?? $"The server answered {(int)response.StatusCode}.";
 }

@@ -11,7 +11,6 @@ public class UserPreferencesService : IUserPreferencesService
 {
     private readonly TableClient _preferencesTableClient;
     private readonly ILogger<UserPreferencesService> _logger;
-    private bool _tableInitialized;
 
     public UserPreferencesService(TableServiceClient tableServiceClient, IConfiguration configuration, ILogger<UserPreferencesService> logger)
     {
@@ -20,14 +19,7 @@ public class UserPreferencesService : IUserPreferencesService
         _logger = logger;
     }
 
-    private async Task EnsureTableExistsAsync()
-    {
-        if (!_tableInitialized)
-        {
-            await _preferencesTableClient.CreateIfNotExistsAsync();
-            _tableInitialized = true;
-        }
-    }
+    private Task EnsureTableExistsAsync() => TableInitializer.EnsureCreatedAsync(_preferencesTableClient);
 
     public async Task<UserPreferences> GetPreferencesAsync(UserId userId)
     {
@@ -40,10 +32,6 @@ public class UserPreferencesService : IUserPreferencesService
             {
                 return response.Value.ToDomainModel();
             }
-        }
-        catch (Azure.RequestFailedException ex) when (ex.Status == 404)
-        {
-            // Entity not found, return defaults
         }
         catch (Exception ex)
         {

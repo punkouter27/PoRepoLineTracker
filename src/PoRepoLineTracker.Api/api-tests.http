@@ -30,7 +30,7 @@ Accept: application/json
 GET {{baseUrl}}/auth/me
 Accept: application/json
 
-### Antiforgery token — run before any POST/PUT/DELETE, copy `requestToken`
+### Antiforgery token — run before any POST/PUT/DELETE, copy `token`
 # @name antiforgery
 GET {{baseUrl}}/api/antiforgery/token
 X-Fake-User: {{fakeUser}}
@@ -53,11 +53,11 @@ Accept: application/json
 ### Bulk add repositories (the only write path — single add was removed)
 POST {{baseUrl}}/api/repositories/bulk
 X-Fake-User: {{fakeUser}}
-X-CSRF-TOKEN: {{antiforgery.response.body.requestToken}}
+X-CSRF-TOKEN: {{antiforgery.response.body.token}}
 Content-Type: application/json
 
 [
-  { "owner": "dotnet", "repoName": "roslyn", "cloneUrl": "https://github.com/dotnet/roslyn.git" }
+  { "owner": "dotnet", "repoName": "roslyn" }
 ]
 
 ### Line count history (replace {id})
@@ -69,13 +69,13 @@ Content-Type: application/json
 # X-Fake-User: {{fakeUser}}
 
 ### Contributor stats (replace {id})
-# GET {{baseUrl}}/api/repositories/{id}/contributors/90
+# GET {{baseUrl}}/api/repositories/{id}/contributors/90?topN=10
 # X-Fake-User: {{fakeUser}}
 
 ### Re-analyze (replace {id})
 # POST {{baseUrl}}/api/repositories/{id}/reanalyze
 # X-Fake-User: {{fakeUser}}
-# X-CSRF-TOKEN: {{antiforgery.response.body.requestToken}}
+# X-CSRF-TOKEN: {{antiforgery.response.body.token}}
 
 ### Analysis progress (replace {id})
 # GET {{baseUrl}}/api/repositories/{id}/analysis-progress
@@ -84,12 +84,12 @@ Content-Type: application/json
 ### Delete one repository (replace {id})
 # DELETE {{baseUrl}}/api/repositories/{id}
 # X-Fake-User: {{fakeUser}}
-# X-CSRF-TOKEN: {{antiforgery.response.body.requestToken}}
+# X-CSRF-TOKEN: {{antiforgery.response.body.token}}
 
 ### Delete all my repositories
 # DELETE {{baseUrl}}/api/repositories/all
 # X-Fake-User: {{fakeUser}}
-# X-CSRF-TOKEN: {{antiforgery.response.body.requestToken}}
+# X-CSRF-TOKEN: {{antiforgery.response.body.token}}
 
 # ============================================================
 # GitHub
@@ -112,7 +112,7 @@ Accept: application/json
 ### Save user preferences
 PUT {{baseUrl}}/api/settings/user-preferences
 X-Fake-User: {{fakeUser}}
-X-CSRF-TOKEN: {{antiforgery.response.body.requestToken}}
+X-CSRF-TOKEN: {{antiforgery.response.body.token}}
 Content-Type: application/json
 
 {
@@ -131,7 +131,7 @@ Accept: application/json
 ### Seed synthetic history (Development only, idempotent)
 POST {{baseUrl}}/api/dev/seed/repository
 X-Fake-User: {{fakeUser}}
-X-CSRF-TOKEN: {{antiforgery.response.body.requestToken}}
+X-CSRF-TOKEN: {{antiforgery.response.body.token}}
 Content-Type: application/json
 
 {

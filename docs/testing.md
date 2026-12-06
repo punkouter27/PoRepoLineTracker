@@ -1,6 +1,6 @@
 # Tests
 
-Four tiers (counts as of 2026-11-21):
+Four tiers (counts as of 2026-12-06):
 
 | Tier | Tests | What | Where it runs |
 | --- | --- | --- | --- |

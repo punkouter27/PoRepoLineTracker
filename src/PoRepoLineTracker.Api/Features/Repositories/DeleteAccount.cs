@@ -49,22 +49,16 @@ public sealed class DeleteAccountCommandHandler(
     private async Task<bool> RevokeGrantAsync(string accessToken, CancellationToken cancellationToken)
     {
         // Same choice of credentials /auth/login makes, so the grant revoked is the one that was granted.
-        var clientId = environment.IsDevelopment()
-            ? configuration[ConfigKeys.GitHub.DevClientId] ?? configuration[ConfigKeys.GitHub.ClientId]
-            : configuration[ConfigKeys.GitHub.ClientId];
-        var clientSecret = environment.IsDevelopment()
-            ? configuration[ConfigKeys.GitHub.DevClientSecret] ?? configuration[ConfigKeys.GitHub.ClientSecret]
-            : configuration[ConfigKeys.GitHub.ClientSecret];
+        var (clientId, clientSecret, isConfigured) = GitHubOAuthCredentials.Resolve(configuration, environment);
 
         // The dev sign-in stores the server PAT as the user's token. It is not this app's grant,
         // and sending the server's credential anywhere it is not needed is the wrong habit.
-        if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret)
-            || accessToken == configuration[ConfigKeys.GitHub.Pat])
+        if (!isConfigured || accessToken == configuration[ConfigKeys.GitHub.Pat])
             return false;
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Delete, $"applications/{Uri.EscapeDataString(clientId)}/grant")
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"applications/{Uri.EscapeDataString(clientId!)}/grant")
             {
                 Content = JsonContent.Create(new Dictionary<string, string> { ["access_token"] = accessToken }, ApiJsonContext.Default.DictionaryStringString)
             };

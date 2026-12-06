@@ -1,7 +1,7 @@
 namespace PoRepoLineTracker.Client.Features.Shared;
 
 /// <summary>
-/// A single labelled step in <see cref="OnboardingEmptyState"/>.
+/// A single labelled step shown inside <see cref="EmptyState"/>.
 /// </summary>
 public record OnboardingStep(string Icon, string Title, string Caption)
 {

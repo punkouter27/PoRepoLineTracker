@@ -26,7 +26,7 @@ public class CountingRulesStorageTests
         // Without Docker the tier runs on substitutes (AzuriteFixture prints why).
         if (AzuriteState.ConnectionString is not { } connectionString) return;
 
-        using var sut = new RepositoryDataService(new TableServiceClient(connectionString),
+        var sut = new RepositoryDataService(new TableServiceClient(connectionString),
             Tables(Guid.NewGuid().ToString("N")[..12]), NullLogger<RepositoryDataService>.Instance);
         var repositoryId = RepositoryId.New();
         var sha = new string('a', 40);

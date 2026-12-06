@@ -1,6 +1,4 @@
 global using PoRepoLineTracker.Api.Analysis;
-global using PoRepoLineTracker.Api.Features.Dev;
-global using PoRepoLineTracker.Api.Features.Contributors;
 global using PoRepoLineTracker.Api.Features.Diagnostics;
 global using PoRepoLineTracker.Api.Features.Repositories;
 global using PoRepoLineTracker.Api.Storage;

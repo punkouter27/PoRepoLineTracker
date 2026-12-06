@@ -1,13 +1,6 @@
 @inject RepoApiClient Api
 @inject ILogger<AllTimeDashboard> Logger
 @inject NavigationManager Navigation
-@using PoRepoLineTracker.Client.Features.Shared
-@using PoRepoLineTracker.Client.Features.Charts
-@using PoRepoLineTracker.Client.Models
-@using PoRepoLineTracker.Shared.Models.Dtos
-@using Radzen
-@using Radzen.Blazor
-@using Microsoft.AspNetCore.Authorization
 
 @* The "All time" view of the Insights page: every figure reads the whole history (owner, 2026-10-24), so
    there is no range to pick. Everything here is one GET of /api/insights/portfolio — the
@@ -22,9 +15,8 @@
    2. Rhythm. The stack hardcoded a 1rem gap at every viewport, next to a `--space-*` scale that
       exists precisely so vertical rhythm tracks the width. `.app-stack` uses the token. *@
 <div class="app-stack">
-    @if (_state.HasData)
+    @if (_data is { RepositoryCount: > 0 } summary)
     {
-        var summary = _state.Data!;
         <RadzenText TextStyle="TextStyle.Body1" class="ins-lede">
             Every commit since @(summary.FirstCommitDate?.ToString("MMMM yyyy") ?? "the start") · @summary.AnalyzedCount of @summary.RepositoryCount analyzed
             @if (summary.RepositoryCount > summary.AnalyzedCount)
@@ -36,45 +28,39 @@
         </RadzenText>
     }
 
-    @* LoadingState<T> replaces the three-field ladder (_isLoading, _error, _insights). The four
-       states (loading / failed / empty / loaded) cannot co-exist on the same render — fixing
-       two bugs at once: an error banner that survived a successful reload, and a 0-repo page
-       that still showed the KPI tiles. *@
-    @switch (_state)
+    @if (_load.IsLoading)
     {
-        case LoadingState<PortfolioInsightsDto>.Loading:
-            <div class="app-dashboard app-dashboard--tiles">
-                @for (var i = 0; i < 3; i++)
-                {
-                    <RadzenCard><RadzenSkeleton Width="100%" Height="72px" /></RadzenCard>
-                }
-            </div>
-            <RadzenCard><RadzenSkeleton Width="100%" Height="220px" /></RadzenCard>
-            break;
-
-        case LoadingState<PortfolioInsightsDto>.Failed f:
-            @* Closing retries. It used to set the state to Loading without starting a load, which
-               swapped the alert for a skeleton that nothing would ever replace. *@
-            <RadzenAlert AlertStyle="AlertStyle.Danger" ShowIcon="true" AllowClose="true"
-                         Close="@LoadAsync">
-                @f.Message
-            </RadzenAlert>
-            break;
-
-        case LoadingState<PortfolioInsightsDto>.Empty:
-            <EmptyState Kind="EmptyStateKind.NoInsights"
-                        Title="Nothing to summarise yet"
-                        Description="Add and analyze a repository and this page fills in.">
-                <Actions>
-                    <RadzenButton Text="Go to Repositories" Icon="storage"
-                                  Click="@(() => Navigation.NavigateTo(AppRoutes.Repositories))" />
-                </Actions>
-            </EmptyState>
-            break;
-
-        case LoadingState<PortfolioInsightsDto>.Loaded loaded:
-            @RenderLoaded(loaded.Value!)
-            break;
+        <div class="app-dashboard app-dashboard--tiles">
+            @for (var i = 0; i < 3; i++)
+            {
+                <RadzenCard><RadzenSkeleton Width="100%" Height="72px" /></RadzenCard>
+            }
+        </div>
+        <RadzenCard><RadzenSkeleton Width="100%" Height="220px" /></RadzenCard>
+    }
+    else if (_load.Error is not null)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" ShowIcon="true" AllowClose="false">
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Gap="0.75rem" Wrap="FlexWrap.Wrap">
+                <span>@_load.Error</span>
+                <RadzenButton Text="Retry" Icon="refresh" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light" Click="@LoadAsync" />
+            </RadzenStack>
+        </RadzenAlert>
+    }
+    else if (_data is null || _data.RepositoryCount == 0)
+    {
+        <EmptyState Kind="EmptyStateKind.NoInsights"
+                    Title="Nothing to summarise yet"
+                    Description="Add and analyze a repository and this page fills in.">
+            <Actions>
+                <RadzenButton Text="Go to Repositories" Icon="storage"
+                              Click="@(() => Navigation.NavigateTo(AppRoutes.Repositories))" />
+            </Actions>
+        </EmptyState>
+    }
+    else
+    {
+        @RenderLoaded(_data)
     }
 </div>
 
@@ -267,7 +253,8 @@
 }
 
 @code {
-    private LoadingState<PortfolioInsightsDto> _state = new LoadingState<PortfolioInsightsDto>.Loading();
+    private readonly CardLoad _load = new();
+    private PortfolioInsightsDto? _data;
 
     /// <summary>Per active year (newest first), commits per day with index 0 = 1 January.
     /// Built when the data arrives, not per render.</summary>
@@ -275,7 +262,7 @@
 
     private void BuildHeatmap()
     {
-        _years = !_state.HasData ? [] : _state.Data!.Activity
+        _years = _data is null || _data.RepositoryCount == 0 ? [] : _data.Activity
             .Where(d => d.Commits > 0)
             .GroupBy(d => d.Date.Year)
             .OrderByDescending(g => g.Key)
@@ -295,7 +282,7 @@
     /// line underneath keeps the same anchor in both states so the tile reads as one tile.
     /// </summary>
     private string StreakHeading =>
-        !_state.HasData || _state.Data!.CurrentStreakDays > 0
+        _data is null || _data.CurrentStreakDays > 0
             ? "Current streak"
             : "Last active";
 
@@ -308,11 +295,10 @@
     {
         get
         {
-            if (!_state.HasData) return ("—", null);
-            var data = _state.Data!;
-            if (data.CurrentStreakDays > 0) return ($"{data.CurrentStreakDays}", "d");
+            if (_data is null) return ("—", null);
+            if (_data.CurrentStreakDays > 0) return ($"{_data.CurrentStreakDays}", "d");
 
-            var last = data.Activity.LastOrDefault(d => d.Commits > 0);
+            var last = _data.Activity.LastOrDefault(d => d.Commits > 0);
             if (last is null) return ("—", null);
 
             var days = Math.Max(0, (int)(DateTime.UtcNow.Date - last.Date.Date).TotalDays);
@@ -355,28 +341,12 @@
 
     private async Task LoadAsync()
     {
-        // Show the loading skeleton rather than the previous error banner; LoadingState
-        // deliberately re-renders as Loading on retry so the user always sees a refresh happen.
-        _state = new LoadingState<PortfolioInsightsDto>.Loading();
-        StateHasChanged();
-
-        try
+        _data = null;
+        _years = [];
+        await _load.RunAsync(async () =>
         {
-            var data = await Api.GetPortfolioInsightsAsync();
-
-            _state = data is null || data.RepositoryCount == 0
-                ? new LoadingState<PortfolioInsightsDto>.Empty()
-                : new LoadingState<PortfolioInsightsDto>.Loaded(data);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Insights: failed to load portfolio insights");
-            _state = new LoadingState<PortfolioInsightsDto>.Failed("Could not load your insights. Please try again.");
-        }
-        finally
-        {
+            _data = await Api.GetPortfolioInsightsAsync();
             BuildHeatmap();
-            StateHasChanged();
-        }
+        }, "Could not load your insights", Logger);
     }
 }

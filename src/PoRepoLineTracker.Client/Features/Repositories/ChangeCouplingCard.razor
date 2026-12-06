@@ -5,8 +5,7 @@
 @inject ILogger<ChangeCouplingCard> Logger
 
 @* Change coupling: files that keep changing in the same commits, as a force-directed graph.
-   The layout and drawing live in js/coupling.js (WebGPU compute when the browser has it, the same
-   algorithm on the CPU otherwise); everything around the canvas is Radzen. The canvas is
+   The layout and drawing live in js/coupling.js; everything around the canvas is Radzen. The canvas is
    decoration over data that is also here as text: pick a file (on the canvas or in the drop-down)
    and its most coupled files are listed beside it. *@
 <div class="coupling">
@@ -72,10 +71,6 @@
                 </div>
                 <p class="coupling__note">
                     @_data.Nodes.Count files, @_data.Edges.Count.ToString("N0") links from @_data.CommitsScanned.ToString("N0") commits@(_data.CommitsSkipped > 0 ? $"; {_data.CommitsSkipped:N0} commits touching more than 50 files left out" : "").
-                    @if (_engine is not null)
-                    {
-                        <text> Layout: @_engine.</text>
-                    }
                 </p>
             }
         </ChildContent>
@@ -98,7 +93,6 @@
     private IJSObjectReference? _graph;
     private DotNetObjectReference<ChangeCouplingCard>? _self;
     private bool _mountPending;
-    private string? _engine;
 
     private List<string> _paths = [];
     private int[] _slots = [];
@@ -175,8 +169,6 @@
             _graph = await _module.InvokeAsync<IJSObjectReference>("mount", _canvas, _tip,
                 JsonSerializer.Serialize(_data, AppJsonSerializerContext.Default.CoChangeGraphDto),
                 string.Join(',', _slots), _self);
-            _engine = await _graph.InvokeAsync<string>("engine");
-            StateHasChanged();
         }
         catch (Exception ex)
         {
@@ -219,7 +211,6 @@
 
     private async Task UnmountAsync()
     {
-        _engine = null;
         if (_graph is null) return;
         try
         {

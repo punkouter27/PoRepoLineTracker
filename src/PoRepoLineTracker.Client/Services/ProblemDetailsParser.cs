@@ -18,6 +18,18 @@ internal static class ProblemDetailsParser
         try
         {
             using var doc = JsonDocument.Parse(body);
+            // ValidationProblemDetails puts field-level messages under "errors"; prefer the first
+            // specific reason over the generic validation title.
+            if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var field in errors.EnumerateObject())
+                {
+                    if (field.Value.ValueKind != JsonValueKind.Array) continue;
+                    foreach (var message in field.Value.EnumerateArray())
+                        if (message.GetString() is { Length: > 0 } text) return text;
+                }
+            }
+
             if (doc.RootElement.TryGetProperty("detail", out var detail) && !string.IsNullOrWhiteSpace(detail.GetString()))
             {
                 return detail.GetString();

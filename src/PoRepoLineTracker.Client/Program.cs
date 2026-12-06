@@ -2,7 +2,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
-using Microsoft.JSInterop;
 using PoRepoLineTracker.Client;
 using PoRepoLineTracker.Client.Services;
 using PoRepoLineTracker.Shared.Models;
@@ -35,7 +34,6 @@ builder.Services.AddScoped(sp =>
 
 builder.Services.AddScoped<RepoApiClient>();
 builder.Services.AddScoped<UserPreferencesClient>();
-builder.Services.AddScoped<DialogNotificationHelper>();
 builder.Services.AddScoped<IValidator<PoRepoLineTracker.Shared.Models.Dtos.BulkRepositoryDto>, BulkRepositoryDtoValidator>();
 
 // One hub connection shared by the repository grid and the activity feed. Scoped is the whole
@@ -58,7 +56,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<TooltipService>();
 // The repository grid's row menu (overflow button and right-click).
 builder.Services.AddScoped<ContextMenuService>();
-builder.Services.AddScoped<PoRepoLineTracker.Client.Services.QuickSwitcherService>();
+builder.Services.AddScoped<QuickSwitcherService>();
 
 await builder.Build().RunAsync();
 

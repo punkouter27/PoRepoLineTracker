@@ -119,8 +119,8 @@ public class GetAllRepositoriesLineCountHistoryQueryHandlerTests
             new() { RepositoryId = repoId, CommitSha = "old", CommitDate = today.AddDays(-60), LinesAdded = 100, LinesRemoved = 50 }
         };
 
-        _dataService.GetAllRepositoriesAsync(userId).Returns(repos);
-        _dataService.GetCommitLineCountsByRepositoryIdAsync(repoId).Returns(commits);
+        _dataService.GetAllRepositoriesWithCommitsAsync(userId)
+            .Returns([(repos[0], (IReadOnlyList<CommitLineCount>)commits)]);
 
         var result = (await _sut.Handle(new GetAllRepositoriesLineCountHistoryQuery(30, userId), CancellationToken.None)).ToList();
 

@@ -160,7 +160,6 @@ namespace PoRepoLineTracker.Integration
                     {"APPLICATIONINSIGHTS_CONNECTION_STRING", ""},
                     {"ApplicationInsights:ConnectionString", ""},
                 };
-                config.AddInMemoryCollection(inMemorySettings);
 
                 // Prefer the Testcontainers-managed Azurite (AzuriteFixture). If that is not
                 // available (Docker absent), fall back to probing a locally-running Azurite on
@@ -243,8 +242,8 @@ namespace PoRepoLineTracker.Integration
                     .Returns(Task.FromResult<GitHubRepository?>(null));
                 mockRepoDataService.GetCommitLineCountsByRepositoryIdAsync(Arg.Any<RepositoryId>())
                     .Returns(Task.FromResult(Enumerable.Empty<CommitLineCount>()));
-                mockRepoDataService.CheckConnectionAsync()
-                    .Returns(Task.CompletedTask);
+                mockRepoDataService.GetAllRepositoriesWithCommitsAsync(Arg.Any<UserId>())
+                    .Returns(Task.FromResult<IReadOnlyList<(GitHubRepository, IReadOnlyList<CommitLineCount>)>>([]));
 
                 mockUserPreferencesService
                     .GetPreferencesAsync(Arg.Any<UserId>())
@@ -317,23 +316,9 @@ namespace PoRepoLineTracker.Integration
                     });
                     services.AddScoped<IUserPreferencesService>(provider => mockUserPreferencesService);
                 }
-
-                services.AddHostedService<NoOpHostedService>();
-            });
-
-            // No-op hosted service for tests
-            builder.ConfigureServices(services =>
-            {
-                services.AddSingleton<NoOpHostedService>();
             });
 
             builder.UseEnvironment("Test");
-        }
-
-        // No-op hosted service used to replace real background services during tests
-        private sealed class NoOpHostedService : Microsoft.Extensions.Hosting.BackgroundService
-        {
-            protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
         }
     }
 }

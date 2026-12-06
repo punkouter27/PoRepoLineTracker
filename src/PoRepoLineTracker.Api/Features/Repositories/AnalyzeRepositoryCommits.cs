@@ -28,8 +28,11 @@ public class AnalyzeRepositoryCommitsCommandHandler
     private readonly ILogger<AnalyzeRepositoryCommitsCommandHandler> _logger;
     private readonly PoRepoLineTracker.Api.Analysis.FileIgnoreFilter? _fileIgnoreFilter;
 
-    // #10 fix: per-repository semaphore prevents git Checkout() race conditions on shared local path
+    // Per-repository semaphore prevents concurrent git operations on a shared local path.
     private static readonly ConcurrentDictionary<RepositoryId, SemaphoreSlim> _repoLocks = new();
+
+    /// <summary>Removes a deleted repository's lock entry so the static map does not grow unbounded.</summary>
+    internal static void ForgetLock(RepositoryId repositoryId) => _repoLocks.TryRemove(repositoryId, out _);
 
     /// <summary>
     /// How many file types the live view is told about. It renders them as a row of chips that
@@ -138,19 +141,12 @@ public class AnalyzeRepositoryCommitsCommandHandler
             }
 
             // Get user-specific file extensions to count (falls back to defaults if not configured)
-            List<string> fileExtensionsToCount = UserPreferences.DefaultFileExtensions;
-            if (repository.UserId != UserId.Empty)
+            var userPrefs = await CountingRules.PreferencesForAsync(_userPreferencesService, repository);
+            var fileExtensionsToCount = userPrefs.FileExtensions;
+            _gitHubService.CountBraceOnlyLines = userPrefs.CountBraceOnlyLines;
+            if (_fileIgnoreFilter != null)
             {
-                var userPrefs = await _userPreferencesService.GetPreferencesAsync(repository.UserId);
-                if (userPrefs != null)
-                {
-                    fileExtensionsToCount = userPrefs.FileExtensions;
-                    _gitHubService.CountBraceOnlyLines = userPrefs.CountBraceOnlyLines;
-                    if (_fileIgnoreFilter != null)
-                    {
-                        _fileIgnoreFilter.CustomIgnoreGlobs = userPrefs.CustomIgnoreGlobs;
-                    }
-                }
+                _fileIgnoreFilter.CustomIgnoreGlobs = userPrefs.CustomIgnoreGlobs;
             }
 
             // ── Step 2: Fetch commit stats (incremental where possible) ──────────────

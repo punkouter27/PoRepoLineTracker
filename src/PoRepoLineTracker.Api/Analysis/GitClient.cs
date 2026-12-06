@@ -118,8 +118,7 @@ public class GitClient
         if (!string.IsNullOrEmpty(accessToken))
         {
             // Embed the token in the remote URL for the fetch, then restore it.
-            RunGitProcess("remote get-url", ["remote", "get-url", "origin"], workingDirectory: localPath,
-                captureOutput: true, out string remoteUrl);
+            RunGitProcess("remote get-url", ["remote", "get-url", "origin"], workingDirectory: localPath, out string remoteUrl);
 
             // Strip any credential the stored URL already carries before using it as the
             // "original". Clones made before the scrub in Clone() have a live token baked into
@@ -154,8 +153,7 @@ public class GitClient
 
         // Which branch HEAD points at. A --no-checkout clone still has a symbolic HEAD, so this
         // is the branch the commit walk will read.
-        RunGitProcess("symbolic-ref", ["symbolic-ref", "--short", "HEAD"], workingDirectory: localPath,
-            captureOutput: true, out string branchOutput);
+        RunGitProcess("symbolic-ref", ["symbolic-ref", "--short", "HEAD"], workingDirectory: localPath, out string branchOutput);
 
         var branch = branchOutput.Trim();
         if (string.IsNullOrEmpty(branch))
@@ -191,7 +189,7 @@ public class GitClient
                 "log", "--numstat", "--no-renames", "--format=%x1e",
                 $"--since={sinceUtc:yyyy-MM-ddTHH:mm:ssZ}", "HEAD"
             ],
-            workingDirectory: repositoryPath, captureOutput: true, out var output);
+            workingDirectory: repositoryPath, out var output);
         return ParseNumstat(output);
     }
 
@@ -224,7 +222,7 @@ public class GitClient
     public List<CommitInfo> Commits(string repositoryPath)
     {
         RunGitProcess("log (commits)", ["log", "--format=%H%x1f%at%x1f%an%x1f%ae%x1f%P", "HEAD"],
-            workingDirectory: repositoryPath, captureOutput: true, out var output);
+            workingDirectory: repositoryPath, out var output);
         return ParseCommits(output);
     }
 
@@ -252,7 +250,7 @@ public class GitClient
     {
         string[] args = ["log", "--no-walk=unsorted", "--stdin", "--format=%x1e%H", "--numstat", "--no-renames"];
         if (pathspecs is { Count: > 0 }) args = [.. args, "--", .. pathspecs];
-        RunGitProcess("log --numstat (stats)", args, repositoryPath, captureOutput: true, out var output,
+        RunGitProcess("log --numstat (stats)", args, repositoryPath, out var output,
             stdin: string.Join('\n', shas) + "\n");
         return ParseLineStats(output);
     }
@@ -283,7 +281,7 @@ public class GitClient
     public string[] TrackedFiles(string repositoryPath)
     {
         RunGitProcess("ls-tree", ["ls-tree", "-r", "--name-only", "-z", "HEAD"],
-            workingDirectory: repositoryPath, captureOutput: true, out var output);
+            workingDirectory: repositoryPath, out var output);
         return output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
@@ -299,7 +297,7 @@ public class GitClient
                 "-c", "core.quotePath=false", "log", "--name-only", "--no-renames", "--no-merges",
                 "--format=%x1e", $"--max-count={maxCommits}", "HEAD"
             ],
-            workingDirectory: repositoryPath, captureOutput: true, out var output);
+            workingDirectory: repositoryPath, out var output);
         return output;
     }
 
@@ -335,10 +333,10 @@ public class GitClient
     }
 
     private void RunGitProcess(string operationLabel, string[] arguments, string? workingDirectory)
-        => RunGitProcess(operationLabel, arguments, workingDirectory, captureOutput: false, out _);
+        => RunGitProcess(operationLabel, arguments, workingDirectory, out _);
 
     private void RunGitProcess(string operationLabel, string[] arguments, string? workingDirectory,
-        bool captureOutput, out string output, string? stdin = null)
+        out string output, string? stdin = null)
     {
         _logger.LogDebug("Running git {Operation} (args: {ArgCount})", operationLabel, arguments.Length);
 

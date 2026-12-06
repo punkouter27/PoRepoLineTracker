@@ -10,9 +10,6 @@
 // after a delete-and-recreate — at which point the new identity collides with the old assignment
 // and ARM fails the whole deployment with RoleAssignmentUpdateNotPermitted.
 
-@description('Resource ID of the storage account to grant table access on')
-param storageAccountId string
-
 @description('Name of the storage account to grant table access on (must be in this resource group)')
 param storageAccountName string
 
@@ -30,7 +27,7 @@ resource storageTableDataContributorRole 'Microsoft.Authorization/roleDefinition
 }
 
 resource assignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(storageAccountId, principalId, storageTableDataContributorRole.id)
+  name: guid(storageAccount.id, principalId, storageTableDataContributorRole.id)
   scope: storageAccount
   properties: {
     roleDefinitionId: storageTableDataContributorRole.id

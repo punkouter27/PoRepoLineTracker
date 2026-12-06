@@ -1,0 +1,7 @@
+.ext-dialog {
+    padding: 1rem;
+}
+
+.ext-dialog ::deep .ext-input.ext-input {
+    width: 100% !important;
+}

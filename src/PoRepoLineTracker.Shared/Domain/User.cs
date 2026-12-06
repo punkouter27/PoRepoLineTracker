@@ -51,9 +51,4 @@ public class User
     /// When the user last logged in.
     /// </summary>
     public DateTime LastLoginAt { get; set; } = DateTime.UtcNow;
-
-    /// <summary>
-    /// Token expiration time (if applicable).
-    /// </summary>
-    public DateTime? TokenExpiresAt { get; set; }
 }

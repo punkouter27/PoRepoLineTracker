@@ -13,7 +13,7 @@ name: Build & Deploy
 on:
   push:
     branches: [master]
-    paths-ignore: ['*.md', 'SCREENSHOTS/**']
+    paths-ignore: ['**/*.md', 'SCREENSHOTS/**']
   workflow_dispatch:
 
 concurrency:
@@ -52,11 +52,14 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Restore
+        run: dotnet restore *.slnx
+
       - name: Check formatting
-        run: dotnet format *.slnx --verify-no-changes
+        run: dotnet format *.slnx --verify-no-changes --no-restore
 
       - name: Build
-        run: dotnet build *.slnx -c Release
+        run: dotnet build *.slnx -c Release --no-restore
 
       - name: Unit tests
         run: dotnet test tests/*.Unit/*.csproj -c Release --no-build

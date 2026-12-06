@@ -56,5 +56,7 @@ public class DeleteRepositoryCommandHandler(
         {
             logger.LogWarning(ex, "Could not delete the local clone of repository {RepositoryId}", repositoryId);
         }
+
+        AnalyzeRepositoryCommitsCommandHandler.ForgetLock(repositoryId);
     }
 }

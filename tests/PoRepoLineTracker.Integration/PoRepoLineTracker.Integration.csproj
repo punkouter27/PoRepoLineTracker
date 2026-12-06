@@ -1,11 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <LangVersion>preview</LangVersion>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <RootNamespace>PoRepoLineTracker.Integration</RootNamespace>
     <!-- Coverlet is intentionally NOT enabled here. Coverlet instruments referenced assemblies
          (e.g. PoRepoLineTracker.Api) into %TEMP% and races WebApplicationFactory's host
          build, intermittently causing "entry point exited without ever building an IHost"
@@ -14,11 +10,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.Data.Tables" />
     <PackageReference Include="Testcontainers.Azurite" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="xunit" />

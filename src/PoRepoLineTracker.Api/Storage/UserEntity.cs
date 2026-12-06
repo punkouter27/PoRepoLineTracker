@@ -24,7 +24,6 @@ public class UserEntity : ITableEntity
     public string AccessToken { get; set; } = string.Empty; // Encrypted by UserService (IDataProtector)
     public DateTime CreatedAt { get; set; }
     public DateTime LastLoginAt { get; set; }
-    public DateTime? TokenExpiresAt { get; set; }
 
     public User ToDomainModel()
     {
@@ -38,8 +37,7 @@ public class UserEntity : ITableEntity
             AvatarUrl = AvatarUrl,
             AccessToken = AccessToken,
             CreatedAt = CreatedAt,
-            LastLoginAt = LastLoginAt,
-            TokenExpiresAt = TokenExpiresAt
+            LastLoginAt = LastLoginAt
         };
     }
 
@@ -61,10 +59,7 @@ public class UserEntity : ITableEntity
                 : model.CreatedAt.ToUniversalTime(),
             LastLoginAt = model.LastLoginAt.Kind == DateTimeKind.Unspecified
                 ? DateTime.SpecifyKind(model.LastLoginAt, DateTimeKind.Utc)
-                : model.LastLoginAt.ToUniversalTime(),
-            TokenExpiresAt = model.TokenExpiresAt.HasValue && model.TokenExpiresAt.Value.Kind == DateTimeKind.Unspecified
-                ? DateTime.SpecifyKind(model.TokenExpiresAt.Value, DateTimeKind.Utc)
-                : model.TokenExpiresAt?.ToUniversalTime()
+                : model.LastLoginAt.ToUniversalTime()
         };
     }
 }

@@ -16,8 +16,7 @@ const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 // The app shell only. Everything the Blazor runtime needs to boot, plus the static assets the
 // first paint depends on.
 const offlineAssetsInclude = [/\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/];
-// Tone.js (lib/tone) loads only when someone turns the Year in Review sound on; not every install pays for it.
-const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/tone\//];
+const offlineAssetsExclude = [/^service-worker\.js$/];
 
 // Paths that must NEVER be answered from the cached shell.
 //

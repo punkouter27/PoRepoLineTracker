@@ -57,6 +57,16 @@
                               Size="ButtonSize.Medium"
                               Click="@OpenAddRepositoryDialog" />
                 <ExportMenu />
+                <RadzenButton Text="Remove all"
+                              Icon="delete_sweep"
+                              ButtonStyle="ButtonStyle.Danger"
+                              Variant="Variant.Outlined"
+                              Size="ButtonSize.Medium"
+                              IsBusy="@_removingAll"
+                              BusyText="Removing…"
+                              Disabled="@_removingAll"
+                              data-testid="remove-all-repos"
+                              Click="@ConfirmRemoveAllAsync" />
             }
         </Actions>
     </PageHero>
@@ -191,6 +201,7 @@
     /// flag rather than touching torn-down state.
     /// </summary>
     private bool _disposed;
+    private bool _removingAll;
 
     private IEnumerable<RepositoryGridRow> RepositoryRows => pageState.Repositories.Select(repository => new RepositoryGridRow(
         repository,
@@ -546,6 +557,39 @@
     {
         if (!await Commands.ConfirmDeleteAsync(repo)) return;
         await DeleteRepository(repo.Id);
+    }
+
+    private async Task ConfirmRemoveAllAsync()
+    {
+        if (_removingAll || !await Commands.ConfirmRemoveAllAsync()) return;
+        _removingAll = true;
+        try
+        {
+            if (!await Commands.RemoveAllAsync()) return;
+
+            foreach (var repo in pageState.Repositories)
+                _watcher.StopWatching(repo.Id);
+
+            pageState.Repositories.Clear();
+            pageState.ClearMessages();
+            _history = null;
+            _historyError = null;
+            _repoLatestLineCounts.Clear();
+            _analysisProgress.Clear();
+            _reanalysisStartTimes.Clear();
+            _movements.Clear();
+            _commits30 = null;
+            _net30 = null;
+            _totalsLoaded = true;
+            TotalLinesTrend = [];
+
+            if (!string.IsNullOrEmpty(Q))
+                await Navigation.ReplaceQueryAsync(JS, "q", null);
+        }
+        finally
+        {
+            _removingAll = false;
+        }
     }
 
     private async Task ConfirmReanalyze(GitHubRepository repo)

@@ -75,6 +75,42 @@
     }
     else
     {
+        <div class="app-dashboard app-dashboard--panels ext-account-panels">
+            <AccountDataCard />
+            <RadzenStack Gap="var(--space-md)">
+                @* Decoration switches, moved out of the header: nothing here changes any figure. Both are
+                   stored in the browser (js/boot.js setSound / setEffects), not in preferences. *@
+                <RadzenCard>
+                    <RadzenStack Gap="0.75rem">
+                        <RadzenText TextStyle="TextStyle.Subtitle1" class="ext-section-title">Appearance &amp; effects</RadzenText>
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                            <RadzenSwitch Value="@_soundOn" Change="@(async (bool on) => { _soundOn = on; await JS.InvokeVoidAsync("setSound", on); })"
+                                          InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Sound" })" />
+                            <RadzenText TextStyle="TextStyle.Body2">Sound when an analysis finishes</RadzenText>
+                        </RadzenStack>
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                            <RadzenSwitch Value="@_effectsOn" Change="@(async (bool on) => { _effectsOn = on; await JS.InvokeVoidAsync("setEffects", on); })"
+                                          InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Visual effects" })" />
+                            <RadzenText TextStyle="TextStyle.Body2">Visual effects (particles, animated background). Applies on the next page load; always off with reduced motion.</RadzenText>
+                        </RadzenStack>
+                    </RadzenStack>
+                </RadzenCard>
+                <DigestCard />
+                <RadzenCard>
+                    <RadzenStack Gap="0.75rem">
+                        <RadzenText TextStyle="TextStyle.Subtitle1" class="ext-section-title">GitHub access</RadzenText>
+                        <RadzenText TextStyle="TextStyle.Body2">
+                            OAuth or a Personal Access Token with <code>repo</code> access reads repository trees and commit history. <code>read:user</code> reads your profile.
+                        </RadzenText>
+                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
+                            <RadzenBadge BadgeStyle="BadgeStyle.Primary" Text="repo" />
+                            <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="read:user" />
+                        </RadzenStack>
+                    </RadzenStack>
+                </RadzenCard>
+            </RadzenStack>
+        </div>
+
         <div class="app-dashboard app-dashboard--panels">
             <RadzenCard>
                 <RadzenStack Gap="1rem" class="rz-pt-2">
@@ -156,40 +192,6 @@
                     </RadzenStack>
                 </RadzenStack>
             </RadzenCard>
-        </div>
-
-        <div class="app-dashboard app-dashboard--panels ext-account-panels">
-            @* Decoration switches, moved out of the header: nothing here changes any figure. Both are
-               stored in the browser (index.html's setSound / setEffects), not in preferences. *@
-            <RadzenCard>
-                <RadzenStack Gap="0.75rem">
-                    <RadzenText TextStyle="TextStyle.Subtitle1" class="ext-section-title">Appearance &amp; effects</RadzenText>
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
-                        <RadzenSwitch Value="@_soundOn" Change="@(async (bool on) => { _soundOn = on; await JS.InvokeVoidAsync("setSound", on); })"
-                                      InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Sound" })" />
-                        <RadzenText TextStyle="TextStyle.Body2">Sound when an analysis finishes</RadzenText>
-                    </RadzenStack>
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
-                        <RadzenSwitch Value="@_effectsOn" Change="@(async (bool on) => { _effectsOn = on; await JS.InvokeVoidAsync("setEffects", on); })"
-                                      InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Visual effects" })" />
-                        <RadzenText TextStyle="TextStyle.Body2">Visual effects (particles, animated background). Applies on the next page load; always off with reduced motion.</RadzenText>
-                    </RadzenStack>
-                </RadzenStack>
-            </RadzenCard>
-            <RadzenCard>
-                <RadzenStack Gap="0.75rem">
-                    <RadzenText TextStyle="TextStyle.Subtitle1" class="ext-section-title">GitHub access</RadzenText>
-                    <RadzenText TextStyle="TextStyle.Body2">
-                        OAuth or a Personal Access Token with <code>repo</code> access reads repository trees and commit history. <code>read:user</code> reads your profile.
-                    </RadzenText>
-                    <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
-                        <RadzenBadge BadgeStyle="BadgeStyle.Primary" Text="repo" />
-                        <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="read:user" />
-                    </RadzenStack>
-                </RadzenStack>
-            </RadzenCard>
-            <DigestCard />
-            <AccountDataCard />
         </div>
 
     }
@@ -290,8 +292,6 @@
         "Python" => BadgeStyle.Success,
         "C/C++" => BadgeStyle.Danger,
         "Shaders & UI" => BadgeStyle.Base,
-        "Data" => BadgeStyle.Secondary,
-        "Scripts" => BadgeStyle.Dark,
         _ => BadgeStyle.Light
     };
 

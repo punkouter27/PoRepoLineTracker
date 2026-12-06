@@ -46,7 +46,6 @@ public sealed class HealthAndAuthApiTests
 
         response.StatusCode.Should().BeOneOf(
             HttpStatusCode.Found,
-            HttpStatusCode.Redirect,
             HttpStatusCode.ServiceUnavailable);
     }
 

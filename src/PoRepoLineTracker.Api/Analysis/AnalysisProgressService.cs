@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Microsoft.AspNetCore.SignalR;
 using PoRepoLineTracker.Api.Hubs;
 using PoRepoLineTracker.Shared.Models;
 
@@ -22,8 +21,18 @@ public sealed class AnalysisProgressService : IAnalysisProgressService
     /// <summary>Owner of each tracked job — the address a push is sent to.</summary>
     private readonly ConcurrentDictionary<RepositoryId, UserId> _jobOwners = new();
 
+    private static readonly TimeSpan FinishedRetention = TimeSpan.FromMinutes(30);
+
     public void BeginJob(RepositoryId repositoryId, UserId userId, string owner, string name)
     {
+        // Evict stale finished snapshots so _progress stays bounded across long uptimes.
+        var cutoff = DateTime.UtcNow - FinishedRetention;
+        foreach (var (id, existing) in _progress)
+        {
+            if (!existing.IsRunning && existing.LastUpdatedUtc < cutoff)
+                _progress.TryRemove(id, out _);
+        }
+
         _jobOwners[repositoryId] = userId;
 
         // Replaced outright rather than mutated: a re-analysis of a repository that previously

@@ -43,7 +43,7 @@ public sealed class GitObjectReader : IDisposable
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
 
         _process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start git cat-file");
-        _output = _process.StandardOutput.BaseStream;
+        _output = new BufferedStream(_process.StandardOutput.BaseStream, 65536);
         _input = new StreamWriter(_process.StandardInput.BaseStream, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
     }
 
@@ -98,20 +98,25 @@ public sealed class GitObjectReader : IDisposable
 
         var content = new byte[size];
         _output.ReadExactly(content);
-        ReadLine(); // the newline that closes every object
+        if (_output.ReadByte() < 0) // the newline that closes every object
+            throw new InvalidOperationException("git cat-file exited unexpectedly");
         return (parts[0], parts[1], content);
     }
 
+    private readonly byte[] _lineBuffer = new byte[256];
+
     private string ReadLine()
     {
-        var bytes = new List<byte>(64);
+        var count = 0;
+        var buf = _lineBuffer;
         int b;
         while ((b = _output.ReadByte()) != '\n')
         {
             if (b < 0) throw new InvalidOperationException("git cat-file exited unexpectedly");
-            bytes.Add((byte)b);
+            if (count == buf.Length) Array.Resize(ref buf, buf.Length * 2);
+            buf[count++] = (byte)b;
         }
-        return Encoding.UTF8.GetString(bytes.ToArray());
+        return Encoding.UTF8.GetString(buf, 0, count);
     }
 
     public void Dispose()

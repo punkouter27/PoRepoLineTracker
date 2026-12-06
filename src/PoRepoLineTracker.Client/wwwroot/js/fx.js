@@ -193,8 +193,16 @@
     // kind: 'done', 'failed' or 'confirm'. With extensions ('cs,razor,js', most lines first) 'done'
     // becomes the repository's own chord: its top three file types pick the notes, arpeggiated,
     // then held. id (optional): the repository, whose grid row places the sound left or right.
+    var soundArmed = false;
+    function armSound() {
+        if (soundArmed) return;
+        soundArmed = true;
+        try { hoverTicks(); toastChimes(); } catch (e) { }
+    }
+
     var lastCue = 0;
     window.playCue = function (kind, extensions, id) {
+        if (soundOn()) armSound();
         lastCue = performance.now();
         sound(function (t) {
             var pan = id ? panFor(row(id)) : 0;
@@ -204,12 +212,6 @@
                     note(f, t + i * 0.18, 0.55, 0.07, 'triangle', false, 0, pan);
                     note(f * 1.007, t + i * 0.18, 0.55, 0.05, 'triangle', false, 0, pan);
                 });
-                return;
-            }
-            if (kind === 'confirm') {
-                // Saved / added: a soft rising major third with a touch of room. Quieter than 'done'.
-                note(783.99, t, 0.28, 0.05, 'sine', true, 0, pan);
-                note(987.77, t + 0.07, 0.42, 0.05, 'sine', true, 0, pan);
                 return;
             }
             var list = split(extensions).slice(0, 3);
@@ -304,14 +306,23 @@
     // something is alive.
     var FLOW = 0, CONFETTI = 1, DUST = 2, EMBER = 3, SPARK = 4;
     var MAX = 12000, STRIDE = 9;
-    var px = new Float32Array(MAX), py = new Float32Array(MAX), vx = new Float32Array(MAX), vy = new Float32Array(MAX);
-    var life = new Float32Array(MAX), span = new Float32Array(MAX), size = new Float32Array(MAX);
-    var cr = new Float32Array(MAX), cg = new Float32Array(MAX), cb = new Float32Array(MAX);
-    var rot = new Float32Array(MAX), spin = new Float32Array(MAX), tx = new Float32Array(MAX), ty = new Float32Array(MAX);
-    var kind = new Uint8Array(MAX), bounces = new Uint8Array(MAX);
-    var vertices = new Float32Array(MAX * STRIDE);
+    var px = null, py = null, vx = null, vy = null;
+    var life = null, span = null, size = null;
+    var cr = null, cg = null, cb = null;
+    var rot = null, spin = null, tx = null, ty = null;
+    var kind = null, bounces = null, vertices = null;
     var count = 0, emitters = [], colliders = [], riverTarget = null;
     var canvas = null, gl = null, uniforms = null, buffer = null, running = false, last = 0, clock = 0, broken = false;
+
+    function ensureBuffers() {
+        if (px) return;
+        px = new Float32Array(MAX); py = new Float32Array(MAX); vx = new Float32Array(MAX); vy = new Float32Array(MAX);
+        life = new Float32Array(MAX); span = new Float32Array(MAX); size = new Float32Array(MAX);
+        cr = new Float32Array(MAX); cg = new Float32Array(MAX); cb = new Float32Array(MAX);
+        rot = new Float32Array(MAX); spin = new Float32Array(MAX); tx = new Float32Array(MAX); ty = new Float32Array(MAX);
+        kind = new Uint8Array(MAX); bounces = new Uint8Array(MAX);
+        vertices = new Float32Array(MAX * STRIDE);
+    }
 
     var VERTEX = '#version 300 es\n' +
         'layout(location=0) in vec2 pos;layout(location=1) in float size;layout(location=2) in vec4 col;layout(location=3) in vec2 extra;' +
@@ -334,6 +345,7 @@
     function overlay() {
         if (gl) return true;
         if (broken || !visuals) return false;
+        ensureBuffers();
         try {
             canvas = document.createElement('canvas');
             canvas.id = 'fx-overlay';
@@ -612,7 +624,7 @@
             '</filter>' +
             '</svg>';
         document.body.appendChild(host.firstChild);
-        if (visuals) document.documentElement.setAttribute('data-fx', 'on');
+        document.documentElement.setAttribute('data-fx', 'on');
         // backdrop-filter: url() is a Chromium feature; elsewhere .u-glass keeps its plain blur.
         if (navigator.userAgentData) document.documentElement.setAttribute('data-liquid', 'on');
     }
@@ -865,14 +877,13 @@
         }
     };
 
-    try {
-        injectFilters();
-        pointerSurfaces();
-        embers();
-    } catch (e) { }
-    // Sound is independent of the visual switch: these run with effects off too.
-    try {
-        hoverTicks();
-        toastChimes();
-    } catch (e) { }
+    if (visuals) {
+        try {
+            injectFilters();
+            pointerSurfaces();
+            embers();
+        } catch (e) { }
+    }
+    // Sound is independent of the visual switch, but listeners only attach once sound is on.
+    if (soundOn()) armSound();
 })();

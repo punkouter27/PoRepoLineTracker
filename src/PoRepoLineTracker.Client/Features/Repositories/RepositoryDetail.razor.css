@@ -44,10 +44,6 @@
     border-left: 3px solid var(--rz-info) !important;
 }
 
-::deep .rd-progress-icon.rd-progress-icon {
-    color: var(--rz-info) !important;
-}
-
 ::deep .rd-progress-title.rd-progress-title {
     margin: 0 !important;
 }
@@ -59,12 +55,6 @@
 
 ::deep .rd-progress-ring.rd-progress-ring {
     flex: none !important;
-}
-
-::deep .rd-progress-bar.rd-progress-bar {
-    flex: 1 !important;
-    height: 4px !important;
-    min-width: 6rem !important;
 }
 
 ::deep .rd-tabs.rd-tabs {

@@ -39,10 +39,6 @@ internal static class TelemetrySettings
             : $"InstrumentationKey={instrumentationKey}";
     }
 
-    /// <summary>True when Azure Monitor export will actually be registered.</summary>
-    internal static bool IsAppInsightsConfigured(IConfiguration configuration) =>
-        !string.IsNullOrWhiteSpace(ResolveAppInsightsConnectionString(configuration));
-
     /// <summary>
     /// The OTLP collector endpoint, or <c>null</c>. Whitespace counts as unset — the exporter is
     /// only registered for a non-blank value, and `""` is what an unconfigured appsettings entry
@@ -53,8 +49,4 @@ internal static class TelemetrySettings
         var endpoint = configuration[ConfigKeys.Telemetry.OtlpEndpoint];
         return string.IsNullOrWhiteSpace(endpoint) ? null : endpoint;
     }
-
-    /// <summary>True when an OTLP exporter will actually be registered.</summary>
-    internal static bool IsOtlpConfigured(IConfiguration configuration) =>
-        ResolveOtlpEndpoint(configuration) is not null;
 }

@@ -225,7 +225,7 @@ function effectsOff() {
 // lines, churn: comma-joined, one per path. tip: the element the hover tooltip is written into.
 export function mount(canvas, paths, lines, churn, tip) {
     if (!canvas) return NONE;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = effectsOff() || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true });
     if (!gl) return NONE;
 

@@ -1,6 +1,5 @@
 @using System.Net
-@using System.Text.Json
-@inject HttpClient Http
+@inject RepoApiClient Api
 @inject NotificationService Notifications
 @inject ILogger<DigestCard> Logger
 
@@ -95,8 +94,6 @@
     private static readonly DayOfWeek[] Days =
         [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
 
-    private const string Endpoint = "/api/settings/digest";
-
     private DigestSettingsDto _saved = new();
     private DigestSettingsDto _form = new();
     private bool _loading = true;
@@ -108,7 +105,7 @@
     {
         try
         {
-            _saved = await Http.GetAppJsonAsync(Endpoint, AppJsonSerializerContext.Default.DigestSettingsDto) ?? new();
+            _saved = await Api.GetDigestSettingsAsync() ?? new();
         }
         catch (Exception ex)
         {
@@ -125,14 +122,14 @@
         _serverError = null;
         try
         {
-            using var response = await Http.PutAppJsonAsync(Endpoint, _form, AppJsonSerializerContext.Default.DigestSettingsDto);
-            if (!response.IsSuccessStatusCode)
+            var (saved, _, error) = await Api.SaveDigestSettingsAsync(_form);
+            if (error is not null)
             {
-                _serverError = await ReadErrorAsync(response);
+                _serverError = error;
                 return;
             }
 
-            _saved = await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.DigestSettingsDto) ?? _saved;
+            _saved = saved ?? _saved;
             // The secret leaves the page: from here on only the masked form is shown.
             _form.WebhookUrl = null;
             Notifications.Notify(NotificationSeverity.Success, "Saved",
@@ -156,16 +153,14 @@
         _serverError = null;
         try
         {
-            using var response = await Http.PostAppJsonAsync($"{Endpoint}/test",
-                new DigestSettingsDto { WebhookUrl = _form.WebhookUrl }, AppJsonSerializerContext.Default.DigestSettingsDto);
-            if (response.IsSuccessStatusCode)
+            var (status, error) = await Api.SendTestDigestAsync(_form.WebhookUrl);
+            if (error is null)
             {
                 Notifications.Notify(NotificationSeverity.Success, "Sent", "Check the channel for this week's digest.", 4000);
                 return;
             }
 
-            var error = await ReadErrorAsync(response);
-            if (response.StatusCode == HttpStatusCode.BadRequest) _serverError = error;
+            if (status == HttpStatusCode.BadRequest) _serverError = error;
             else Notifications.Notify(NotificationSeverity.Error, "Not delivered", error, 6000);
         }
         catch (Exception ex)
@@ -177,28 +172,5 @@
         {
             _testing = false;
         }
-    }
-
-    /// <summary>
-    /// The first field error of a ValidationProblem (the guard's reason a URL is refused), else the
-    /// problem's detail. ProblemDetailsParser alone would show the generic validation title.
-    /// </summary>
-    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
-    {
-        if (response.StatusCode == HttpStatusCode.TooManyRequests) return "Too many requests. Try again in a minute.";
-        var body = await response.Content.ReadAsStringAsync();
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("errors", out var errors))
-                foreach (var field in errors.EnumerateObject())
-                    foreach (var message in field.Value.EnumerateArray())
-                        if (message.GetString() is { Length: > 0 } text) return text;
-            if (doc.RootElement.TryGetProperty("detail", out var detail) && detail.GetString() is { Length: > 0 } d) return d;
-        }
-        catch (JsonException)
-        {
-        }
-        return $"The server answered {(int)response.StatusCode}.";
     }
 }

@@ -96,7 +96,11 @@
     {
         if (_removingAll || !await Commands.ConfirmRemoveAllAsync()) return;
         _removingAll = true;
-        try { await Commands.RemoveAllAsync(); }
+        try
+        {
+            if (await Commands.RemoveAllAsync())
+                Navigation.NavigateTo(AppRoutes.Repositories);
+        }
         finally { _removingAll = false; }
     }
 

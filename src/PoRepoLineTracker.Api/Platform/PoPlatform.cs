@@ -1,11 +1,9 @@
 #nullable enable
-using System.Diagnostics;
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
 
 namespace PoRepoLineTracker.Api.Platform;
 
@@ -78,19 +76,5 @@ public static class PoPlatform
         .AllowAnonymous();
 
         return endpoints;
-    }
-
-    /// <summary>Stamps the person's id onto the current activity, if there is one.</summary>
-    /// <remarks>
-    /// The Azure Monitor exporter maps <c>enduser.id</c> onto <c>user_AuthenticatedId</c>, which is
-    /// what makes every request, dependency and exception in the operation attributable to a person
-    /// rather than only the sign-in record.
-    /// </remarks>
-    public static void TagEndUser(string? userId)
-    {
-        if (!string.IsNullOrWhiteSpace(userId))
-        {
-            Activity.Current?.SetTag("enduser.id", userId);
-        }
     }
 }

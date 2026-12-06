@@ -1,7 +1,5 @@
-using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.JSInterop;
 using PoRepoLineTracker.Shared.Models;
 using PoRepoLineTracker.Shared.Serialization;
 
@@ -29,7 +27,7 @@ public sealed class ApiAuthenticationStateProvider : AuthenticationStateProvider
     {
         try
         {
-            var response = await _httpClient.GetAsync("auth/me");
+            using var response = await _httpClient.GetAsync("auth/me");
 
             if (response.IsSuccessStatusCode)
             {

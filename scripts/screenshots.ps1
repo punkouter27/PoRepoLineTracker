@@ -114,11 +114,15 @@ try {
             $handler = [Net.Http.HttpClientHandler]::new()
             $handler.ServerCertificateCustomValidationCallback = [Net.Http.HttpClientHandler]::DangerousAcceptAnyServerCertificateValidator
             $http = [Net.Http.HttpClient]::new($handler)
-            $up = $false
-            foreach ($i in 1..90) {
-                if ($app.HasExited) { throw "[$side] the app exited while starting; see $work\$side-app.log" }
-                try { if ($http.GetAsync("$baseUrl/health/live").Result.IsSuccessStatusCode) { $up = $true; break } } catch { }
-                Start-Sleep -Seconds 2
+            try {
+                $up = $false
+                foreach ($i in 1..90) {
+                    if ($app.HasExited) { throw "[$side] the app exited while starting; see $work\$side-app.log" }
+                    try { if ($http.GetAsync("$baseUrl/health/live").Result.IsSuccessStatusCode) { $up = $true; break } } catch { }
+                    Start-Sleep -Seconds 2
+                }
+            } finally {
+                $http.Dispose()
             }
             if (-not $up) { throw "[$side] no answer from $baseUrl/health/live within 180 s" }
             foreach ($s in $screenList) {

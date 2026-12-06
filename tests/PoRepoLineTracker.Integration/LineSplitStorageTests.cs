@@ -27,7 +27,7 @@ public class LineSplitStorageTests
             [ConfigKeys.AzureTableStorage.CommitLineCountTableName] = commitTable
         }).Build();
         var tables = new TableServiceClient(connectionString);
-        using var sut = new RepositoryDataService(tables, configuration, NullLogger<RepositoryDataService>.Instance);
+        var sut = new RepositoryDataService(tables, configuration, NullLogger<RepositoryDataService>.Instance);
 
         var repositoryId = RepositoryId.New();
         var today = DateTime.UtcNow.Date;

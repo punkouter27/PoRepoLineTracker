@@ -1,10 +1,9 @@
 #!/bin/bash
 # Azure App Service startup script for PoRepoLineTracker.
 #
-# The built-in DOTNETCORE|10.0 runtime image ships without git, but GitClient shells out to
-# the git CLI for clone/pull (LibGit2Sharp is used only for local object-store reads, because
-# its native network stack SIGABRTs in this container). Without git, every analysis fails with
-# "git is not installed or not in PATH".
+# The built-in DOTNETCORE|10.0 runtime image ships without git, and GitClient/GitObjectReader
+# shell out to the git CLI for all git operations (clone, fetch, log, cat-file). Without git,
+# every analysis fails with "git is not installed or not in PATH".
 #
 # It is the App Service startup command; infra/modules/resources.bicep sets that (appCommandLine).
 

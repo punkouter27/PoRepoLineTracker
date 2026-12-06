@@ -46,9 +46,6 @@ public static class AppRoutes
     /// <summary>The detail page of one repository.</summary>
     public static string ForRepository(RepositoryId id) => $"/repositories/{id.Value}";
 
-    /// <summary>The detail page of one repository, on one of its tabs.</summary>
-    public static string ForRepositoryTab(RepositoryId id, string tab) => $"/repositories/{id.Value}?tab={tab}";
-
     // ─── Query-only navigation ───────────────────────────────────────────────────────────────
 
     /// <summary>

@@ -34,14 +34,7 @@ internal static class AuthEndpoints
                 return Results.Redirect($"https://localhost:5001/auth/login{query}");
             }
 
-            var ghClientId = env.IsDevelopment()
-                ? config[ConfigKeys.GitHub.DevClientId] ?? config[ConfigKeys.GitHub.ClientId]
-                : config[ConfigKeys.GitHub.ClientId];
-            var ghClientSecret = env.IsDevelopment()
-                ? config[ConfigKeys.GitHub.DevClientSecret] ?? config[ConfigKeys.GitHub.ClientSecret]
-                : config[ConfigKeys.GitHub.ClientSecret];
-
-            var isOAuthConfigured = !string.IsNullOrEmpty(ghClientId) && !string.IsNullOrEmpty(ghClientSecret);
+            var (_, _, isOAuthConfigured) = GitHubOAuthCredentials.Resolve(config, env);
 
             // Local paths only. The value arrives in the query string, so without this a link to
             // /auth/login?returnUrl=https://evil.example signs the user in with GitHub and then
@@ -112,7 +105,7 @@ internal static class AuthEndpoints
 
             return Results.Problem(
                 title: "No OAuth provider configured",
-                detail: "GitHub OAuth is not configured. Set GitHub:ClientId and GitHub:ClientSecret in configuration (user-secrets, appsettings.Development.local.json, or Key Vault).",
+                detail: "GitHub OAuth is not configured. Set GitHub:ClientId and GitHub:ClientSecret in appsettings.Development.local.json, environment variables, or Key Vault.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         })
         .WithName("Login");
@@ -149,13 +142,7 @@ internal static class AuthEndpoints
                     // User not yet persisted (e.g. storage was unavailable during the OAuth
                     // callback). Fall back to claims so the session stays authenticated.
                     Log.Debug("User {UserId} not found in storage; falling back to claims", userId);
-                    return Results.Ok(new AuthResponse(
-                        IsAuthenticated: true,
-                        UserId: userId.ToString(),
-                        Username: context.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? "User",
-                        DisplayName: context.User.FindFirst("DisplayName")?.Value,
-                        Email: context.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value,
-                        AvatarUrl: context.User.FindFirst("AvatarUrl")?.Value ?? ""));
+                    return Results.Ok(AuthResponseFromClaims(context.User, userId));
                 }
 
                 return Results.Ok(new AuthResponse(
@@ -169,15 +156,17 @@ internal static class AuthEndpoints
             catch (Exception ex)
             {
                 Log.Warning(ex, "User service unavailable in GetCurrentUser, using claims fallback");
-                return Results.Ok(new AuthResponse(
-                    IsAuthenticated: true,
-                    UserId: userId.ToString(),
-                    Username: context.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? "User",
-                    DisplayName: context.User.FindFirst("DisplayName")?.Value,
-                    Email: context.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value,
-                    AvatarUrl: context.User.FindFirst("AvatarUrl")?.Value ?? ""));
+                return Results.Ok(AuthResponseFromClaims(context.User, userId));
             }
         })
         .WithName("GetCurrentUser");
     }
+
+    private static AuthResponse AuthResponseFromClaims(ClaimsPrincipal principal, UserId userId) => new(
+        IsAuthenticated: true,
+        UserId: userId.ToString(),
+        Username: principal.FindFirst(ClaimTypes.Name)?.Value ?? "User",
+        DisplayName: principal.FindFirst("DisplayName")?.Value,
+        Email: principal.FindFirst(ClaimTypes.Email)?.Value,
+        AvatarUrl: principal.FindFirst("AvatarUrl")?.Value ?? string.Empty);
 }

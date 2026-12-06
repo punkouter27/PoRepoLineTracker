@@ -36,9 +36,8 @@ namespace PoRepoLineTracker.Api.Analysis
     {
         public string FileExtension { get; }
 
-        private readonly string? _lineCommentPrefix;
-        private readonly (string Start, string End)? _blockComment;
-        private readonly bool _quotedStrings;
+        private readonly CommentSyntax _syntax;
+        private static readonly IReadOnlyList<SourceLineCounter> CachedDefaults = BuildDefaultSet();
 
         /// <summary>
         /// How many of a file's leading lines are scanned for a generated-code marker before
@@ -64,26 +63,18 @@ namespace PoRepoLineTracker.Api.Analysis
         public SourceLineCounter(string fileExtension, string? lineCommentPrefix = null, (string Start, string End)? blockComment = null, bool quotedStrings = true)
         {
             FileExtension = fileExtension;
-            _lineCommentPrefix = lineCommentPrefix;
-            _blockComment = blockComment;
-            _quotedStrings = quotedStrings;
+            _syntax = new CommentSyntax(lineCommentPrefix, blockComment, quotedStrings);
         }
 
         /// <summary>
         /// One counter per tracked extension, plus the "*" fallback for anything not listed, so
         /// every extension gets the SAME blank/comment-line exclusion and generated-file skip.
-        /// This table replaced 17 individual DI registrations that carried the same data.
+        /// Cached statically because instances are immutable and stateless.
         /// </summary>
-        public static IReadOnlyList<SourceLineCounter> DefaultSet()
+        public static IReadOnlyList<SourceLineCounter> DefaultSet() => CachedDefaults;
+
+        private static List<SourceLineCounter> BuildDefaultSet()
         {
-            // Built from CommentSyntax, which is the single table of which language marks comments
-            // how — shared with CodeMetricsAnalyzer so the two cannot disagree about where code
-            // stops and commentary starts. This list used to be seventeen constructor calls of
-            // which twelve were the byte-identical C-style tuple, and two named a syntax the
-            // language does not have.
-            //
-            // The "*" fallback counts blank lines out and nothing else: with no syntax configured
-            // it cannot strip comments, which is the correct behaviour for an unknown language.
             var counters = new List<SourceLineCounter> { new SourceLineCounter("*") };
 
             foreach (var extension in CommentSyntax.KnownExtensions)
@@ -108,11 +99,10 @@ namespace PoRepoLineTracker.Api.Analysis
         public virtual async Task<LineBreakdown> CountBreakdownAsync(Stream stream, bool countBraceOnlyLines = true)
         {
             using var reader = new StreamReader(stream);
-            var scanner = new LineScanner(new CommentSyntax(_lineCommentPrefix, _blockComment, _quotedStrings), FileExtension);
+            var scanner = new LineScanner(_syntax, FileExtension);
             int code = 0, comment = 0, blank = 0;
             var markerLinesScanned = 0;
             var copyrightNotices = 0;
-            var bundle = false;
 
             string? line;
             while ((line = await reader.ReadLineAsync()) != null)
@@ -129,16 +119,13 @@ namespace PoRepoLineTracker.Api.Analysis
                     }
                 }
 
-                // Vendored or bundled code that is not minified by name. Seen in a real
-                // repository: a 14,000-line web-llm.js, one of whose lines was 4.7 million
-                // characters (an embedded wasm binary) and which carried copyright notices from
-                // five projects. Nobody types a line that long, and a file of your own does not
-                // credit three copyright holders.
-                if (line.Length > MaxHandWrittenLineLength) bundle = true;
-                if (IsCopyrightNotice(line)) copyrightNotices++;
+                // Vendored or bundled code that is not minified by name: short-circuit immediately
+                // rather than scanning the rest of a multi-megabyte bundle.
+                if (line.Length > MaxHandWrittenLineLength) return default;
+                if (IsCopyrightNotice(line) && ++copyrightNotices >= BundleCopyrightNotices) return default;
                 if (IsScript && (line.Contains("__webpack_require__", System.StringComparison.Ordinal)
                                  || line.Contains("getDefaultExportFromCjs", System.StringComparison.Ordinal)))
-                    bundle = true;
+                    return default;
 
                 if (string.IsNullOrWhiteSpace(line)) { blank++; continue; }
 
@@ -151,7 +138,7 @@ namespace PoRepoLineTracker.Api.Analysis
                 }
             }
 
-            return bundle || copyrightNotices >= BundleCopyrightNotices ? default : new LineBreakdown(code, comment, blank);
+            return new LineBreakdown(code, comment, blank);
         }
 
         /// <summary>A line no person types: minified code, an inlined binary, a data blob.</summary>

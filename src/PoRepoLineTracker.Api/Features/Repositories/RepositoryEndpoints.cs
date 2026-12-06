@@ -196,10 +196,9 @@ internal static class RepositoryEndpoints
             // incremental run brings each up to date and registers its hook on the way out.
             if (webhooks.Enabled && result.AlreadyTracked.Count > 0)
             {
-                var alreadyTracked = result.AlreadyTracked.Select(r => r.Id).ToHashSet();
-                foreach (var row in await repoDataService.GetAllRepositoriesAsync(userId))
+                foreach (var row in result.AlreadyTracked)
                 {
-                    if (row.WebhookId is null && alreadyTracked.Contains(row.Id))
+                    if (row.WebhookId is null)
                         await queue.EnqueueReanalysisAsync(row, repoDataService, full: false);
                 }
             }

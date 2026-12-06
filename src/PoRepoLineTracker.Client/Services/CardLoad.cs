@@ -32,6 +32,11 @@ public sealed class CardLoad
         {
             onNotFound();
         }
+        catch (HttpRequestException ex) when (ex.StatusCode is null)
+        {
+            logger.LogWarning(ex, "{Failure}", failure);
+            Error = $"{failure}. Could not reach the server — check that it is running and try again.";
+        }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "{Failure}", failure);

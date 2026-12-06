@@ -48,23 +48,20 @@ public sealed class GetPortfolioInsightsQueryHandler(
 
     public async Task<PortfolioInsightsDto> Handle(GetPortfolioInsightsQuery request, CancellationToken cancellationToken = default)
     {
-        var repositories = (await repositoryDataService.GetAllRepositoriesAsync(request.UserId)).ToList();
+        // Single read of every repository and its commits (fetched in parallel, ordered ascending).
+        var commitsPerRepo = await repositoryDataService.GetAllRepositoriesWithCommitsAsync(request.UserId);
 
         var insights = new PortfolioInsightsDto
         {
-            RepositoryCount = repositories.Count,
-            AnalyzedCount = repositories.Count(r => r.LastAnalyzedCommitDate.HasValue)
+            RepositoryCount = commitsPerRepo.Count,
+            AnalyzedCount = commitsPerRepo.Count(p => p.Repository.LastAnalyzedCommitDate.HasValue)
         };
 
-        if (repositories.Count == 0)
+        if (commitsPerRepo.Count == 0)
         {
             logger.LogInformation("Portfolio insights for user {UserId}: no repositories tracked", request.UserId);
             return insights;
         }
-
-        // Fetched in parallel by the data service: one Azure Table round-trip per repository,
-        // serialised, is what makes this page slow. Commits arrive ordered by date ascending.
-        var commitsPerRepo = await repositoryDataService.GetAllRepositoriesWithCommitsAsync(request.UserId);
 
         var today = DateTime.UtcNow.Date;
         var recentCutoff = today.AddDays(-request.RecentDays);

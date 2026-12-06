@@ -54,7 +54,6 @@ public sealed class DigestSettingsStore
 {
     private readonly TableClient _table;
     private readonly IDataProtector _protector;
-    private bool _tableInitialized;
 
     public DigestSettingsStore(TableServiceClient tableServiceClient, IConfiguration configuration, IDataProtectionProvider dataProtection)
     {
@@ -64,12 +63,7 @@ public sealed class DigestSettingsStore
         _protector = dataProtection.CreateProtector("PoRepoLineTracker.DigestWebhookUrl");
     }
 
-    private async Task EnsureTableAsync()
-    {
-        if (_tableInitialized) return;
-        await _table.CreateIfNotExistsAsync();
-        _tableInitialized = true;
-    }
+    private Task EnsureTableAsync() => TableInitializer.EnsureCreatedAsync(_table);
 
     public async Task<DigestSettingsEntity?> GetAsync(UserId userId)
     {

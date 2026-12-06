@@ -17,13 +17,79 @@ public class FileIgnoreFilter
 {
     private readonly ILogger<FileIgnoreFilter> _logger;
 
-    // Combined sets for faster lookup
-    private readonly HashSet<string> _exactFileNames;
-    private readonly HashSet<string> _extensionSuffixes;
-    private readonly HashSet<string> _filePatterns;
-    private readonly HashSet<string> _bundledAssetPrefixes;
-    private readonly HashSet<string> _directoryPatterns;
-    private readonly HashSet<string> _rootOnlyDirectoryNames;
+    private static readonly HashSet<string> ExactFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "packages.config", "package-lock.json", "yarn.lock",
+        "paket.lock", "paket.dependencies", "launchsettings.json", "reference.cs"
+    };
+
+    private static readonly HashSet<string> ExtensionSuffixes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Build output
+        ".dll", ".exe", ".pdb", ".obj", ".cache", ".lib", ".exp", ".ilk", ".idb", ".nupkg",
+        // Auto-generated (.generated.h: Unreal Header Tool output, only present if committed)
+        ".designer.cs", ".g.cs", ".g.i.cs", ".designer.vb", ".g.vb", ".generated.h",
+        // Third-party minified
+        ".min.js", ".min.css",
+        // IDE config
+        ".user", ".suo", ".vspscc", ".vssscc",
+        // Web assets
+        ".woff", ".woff2", ".ttf", ".eot", ".otf",
+        // Compiled resources
+        ".resources"
+    };
+
+    private static readonly HashSet<string> FilePatterns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "temporarygeneratedfile"
+    };
+
+    private static readonly HashSet<string> BundledAssetPrefixes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "socket.io",
+        "socket_io",
+        "socket-io",
+        "socket.io-client",
+        "socket_io_client",
+        "socket-io-client"
+    };
+
+    private static readonly string[] DirectoryPatterns =
+    [
+        // Build output / IDE
+        "bin/", "obj/", ".vs/", ".vscode/", ".idea/", ".git/",
+        "x64/debug/", "x64/release/", "win32/debug/", "win32/release/",
+        // JavaScript
+        "node_modules/", "bower_components/", "jspm_packages/", "typings/", "wwwroot/lib/",
+        // Generic vendoring conventions
+        "vendor/", "vendors/", "third_party/", "third-party/", "thirdparty/",
+        "3rdparty/", "3rd_party/", "packages/", "external/", "externals/",
+        "extern/", "deps/", "dependencies/", "submodules/",
+        // Unreal Engine build output and caches
+        "intermediate/", "binaries/", "deriveddatacache/",
+        // Python
+        "site-packages/", "dist-packages/", ".venv/", "venv/", "virtualenv/",
+        "__pycache__/", ".tox/", ".eggs/", "eggs/",
+        // Unity
+        "assets/plugins/", "assets/thirdparty/", "assets/third-party/",
+        "assets/standard assets/", "assets/standardassets/",
+        "assets/samples/", "assets/textmesh pro/",
+        // Ruby / Rust
+        ".bundle/", "vendor/bundle/", "target/debug/", "target/release/",
+    ];
+
+    // Precomputed "/" + pattern pairs to avoid allocating on every directory check.
+    private static readonly string[] NestedDirectoryPatterns =
+        DirectoryPatterns.Select(p => "/" + p).ToArray();
+
+    private static readonly HashSet<string> RootOnlyDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "library", "temp", "logs", "builds", "build", "obj", "dist", "debug", "release",
+        "usersettings", "memorycaptures", "recordings", "saved"
+    };
+
+    private IReadOnlyList<string> _customIgnoreGlobs = [];
+    private Matcher? _customMatcher;
     private const string MigrationFolder = "/migrations/";
 
     // jquery.js, jquery-3.7.1.js, jquery.validate.unobtrusive.js, bootstrap.bundle.js,
@@ -91,136 +157,48 @@ public class FileIgnoreFilter
     public FileIgnoreFilter(ILogger<FileIgnoreFilter> logger)
     {
         _logger = logger;
-
-        // Exact file names to ignore (case-insensitive). Reference.cs is a WCF/ASMX service
-        // reference proxy, always generated under that exact name.
-        _exactFileNames =
-        [
-            "packages.config", "package-lock.json", "yarn.lock",
-            "paket.lock", "paket.dependencies", "launchsettings.json", "reference.cs"
-        ];
-
-        // Extension suffixes to ignore
-        _extensionSuffixes =
-        [
-            // Build output
-            ".dll", ".exe", ".pdb", ".obj", ".cache", ".lib", ".exp", ".ilk", ".idb", ".nupkg",
-            // Auto-generated (.generated.h: Unreal Header Tool output, only present if committed)
-            ".designer.cs", ".g.cs", ".g.i.cs", ".designer.vb", ".g.vb", ".generated.h",
-            // Third-party minified
-            ".min.js", ".min.css",
-            // IDE config
-            ".user", ".suo", ".vspscc", ".vssscc",
-            // Web assets
-            ".woff", ".woff2", ".ttf", ".eot", ".otf",
-            // Compiled resources
-            ".resources"
-        ];
-
-        // File name patterns to ignore (contains match). Only names no hand-written file would
-        // carry: "bootstrap", "jquery" and "assemblyinfo" used to be here too, and as substrings
-        // they dropped real code — Systems_StatusHudBootstrap.cs, SecretsBootstrap.cs, a Unity
-        // assembly's hand-written Agent_AssemblyInfo.cs. Those are now matched exactly, below.
-        _filePatterns =
-        [
-            "temporarygeneratedfile"
-        ];
-
-        // Known third-party bundle file prefixes that are commonly committed into repos.
-        _bundledAssetPrefixes =
-        [
-            "socket.io",
-            "socket_io",
-            "socket-io",
-            "socket.io-client",
-            "socket_io_client",
-            "socket-io-client"
-        ];
-
-        // Directory patterns to ignore. Matched as a whole path SEGMENT (see ShouldIgnoreDirectory),
-        // so "packages/" cannot be tripped by a folder called "mypackages".
-        _directoryPatterns =
-        [
-            // Build output / IDE. Debug/ and Release/ are NOT matched at any depth: they are
-            // ordinary folder names in game code (Source/MyGame/Debug/DebugDraw.cpp), and the
-            // build output they also name sits under bin/ or obj/ — already pruned — or under a
-            // platform folder, listed here, or at the root (_rootOnlyDirectoryNames).
-            "bin/", "obj/", ".vs/", ".vscode/", ".idea/", ".git/",
-            "x64/debug/", "x64/release/", "win32/debug/", "win32/release/",
-
-            // JavaScript
-            "node_modules/", "bower_components/", "jspm_packages/", "typings/", "wwwroot/lib/",
-
-            // Generic vendoring conventions
-            "vendor/", "vendors/", "third_party/", "third-party/", "thirdparty/",
-            "3rdparty/", "3rd_party/", "packages/", "external/", "externals/",
-            "extern/", "deps/", "dependencies/", "submodules/",
-
-            // Unreal Engine build output and caches, at a project's root or a plugin's
-            // (Plugins/X/Intermediate/...), so matched at any depth. Intermediate/ is where the
-            // generated .gen.cpp files live. ThirdParty/ is already covered by "thirdparty/".
-            // ponytail: a hand-written folder named Intermediate or Binaries would be skipped too;
-            // narrow to "beside a .uproject/.uplugin" if that ever happens.
-            "intermediate/", "binaries/", "deriveddatacache/",
-
-            // Python. A checked-in virtualenv or site-packages tree is somebody else's code by
-            // definition, and both are commonly committed by accident.
-            "site-packages/", "dist-packages/", ".venv/", "venv/", "virtualenv/",
-            "__pycache__/", ".tox/", ".eggs/", "eggs/", "*.egg-info/",
-
-            // Unity. `Assets/Plugins/` is Unity's documented home for third-party plugins and
-            // `Assets/StandardAssets` ships with the editor, so both are unambiguous wherever they
-            // appear. Unity's generated caches (Library/, Temp/, Logs/, Builds/) are NOT here —
-            // those names are too generic to blanket-match, and live in _rootOnlyDirectoryNames.
-            "assets/plugins/", "assets/thirdparty/", "assets/third-party/",
-            "assets/standard assets/", "assets/standardassets/",
-            // Samples imported from a package by the Package Manager always land here, and
-            // TextMesh Pro's own folder is imported wholesale by the editor.
-            "assets/samples/", "assets/textmesh pro/",
-
-            // Ruby / Rust
-            ".bundle/", "vendor/bundle/", "target/debug/", "target/release/",
-        ];
-
-        // Matched only at the repository ROOT. These are real directory names a project might
-        // legitimately use deeper in its own tree — `src/Library/` could easily be hand-written
-        // code — but at the top level of a Unity project they are the editor's generated caches,
-        // excluded by Unity's own .gitignore, and only present when committed by mistake.
-        // Restricting them to depth 0 gets the common case without risking a folder of real source.
-        _rootOnlyDirectoryNames =
-        [
-            "library", "temp", "logs", "builds", "build", "obj", "dist", "debug", "release",
-            "usersettings", "memorycaptures", "recordings",
-            // Unreal's Saved/ (logs, autosaves, local config): a real source folder could be
-            // called that deeper in a tree, so only at the root.
-            "saved"
-        ];
     }
 
     /// <summary>
-    /// Determines whether a file should be ignored during line counting.
-    /// </summary>
-    /// <param name="fileName">The name of the file (e.g., "Program.cs").</param>
-    /// <param name="filePath">The full path to the file within the repository.</param>
-    /// <summary>
     /// Custom glob patterns to ignore during repository analysis (e.g. "**/*.generated.*", "migrations/**").
+    /// Compiles the glob matcher once per assignment instead of per file.
     /// </summary>
-    public IReadOnlyList<string> CustomIgnoreGlobs { get; set; } = [];
+    public IReadOnlyList<string> CustomIgnoreGlobs
+    {
+        get => _customIgnoreGlobs;
+        set
+        {
+            _customIgnoreGlobs = value ?? [];
+            _customMatcher = BuildMatcher(_customIgnoreGlobs);
+        }
+    }
+
+    private static Matcher? BuildMatcher(IEnumerable<string>? customGlobs)
+    {
+        if (customGlobs is null) return null;
+        Matcher? matcher = null;
+        foreach (var glob in customGlobs)
+        {
+            if (string.IsNullOrWhiteSpace(glob)) continue;
+            matcher ??= new Matcher(StringComparison.OrdinalIgnoreCase);
+            matcher.AddInclude(glob.Trim());
+        }
+        return matcher;
+    }
 
     public static bool MatchesCustomGlobs(string relativePath, IEnumerable<string>? customGlobs)
     {
-        if (customGlobs == null) return false;
-        var globs = customGlobs.Where(g => !string.IsNullOrWhiteSpace(g)).ToList();
-        if (globs.Count == 0) return false;
-
-        var matcher = new Microsoft.Extensions.FileSystemGlobbing.Matcher(StringComparison.OrdinalIgnoreCase);
-        foreach (var glob in globs)
-        {
-            matcher.AddInclude(glob.Trim());
-        }
-
+        var matcher = BuildMatcher(customGlobs);
+        if (matcher is null) return false;
         var normalized = relativePath.Replace('\\', '/').TrimStart('/');
         return matcher.Match(normalized).HasMatches;
+    }
+
+    private bool MatchesCompiledGlobs(string relativePath)
+    {
+        if (_customMatcher is null) return false;
+        var normalized = relativePath.Replace('\\', '/').TrimStart('/');
+        return _customMatcher.Match(normalized).HasMatches;
     }
 
     public bool ShouldIgnoreFile(string fileName, string filePath)
@@ -229,28 +207,28 @@ public class FileIgnoreFilter
         var normalizedPath = NormalizePath(filePath);
 
         // Custom user-defined globs
-        if (CustomIgnoreGlobs.Count > 0 && MatchesCustomGlobs(string.IsNullOrEmpty(normalizedPath) ? nameLower : normalizedPath, CustomIgnoreGlobs))
+        if (_customMatcher is not null && MatchesCompiledGlobs(string.IsNullOrEmpty(normalizedPath) ? nameLower : normalizedPath))
         {
             _logger.LogDebug("Ignoring file (custom glob): {FilePath}", filePath);
             return true;
         }
 
         // Exact name match
-        if (_exactFileNames.Contains(nameLower))
+        if (ExactFileNames.Contains(nameLower))
         {
             _logger.LogDebug("Ignoring file (exact name): {FileName}", fileName);
             return true;
         }
 
         // Extension suffix match
-        if (_extensionSuffixes.Any(nameLower.EndsWith))
+        if (ExtensionSuffixes.Any(nameLower.EndsWith))
         {
             _logger.LogDebug("Ignoring file (extension): {FileName}", fileName);
             return true;
         }
 
         // Pattern match
-        if (_filePatterns.Any(nameLower.Contains))
+        if (FilePatterns.Any(nameLower.Contains))
         {
             _logger.LogDebug("Ignoring file (pattern): {FileName}", fileName);
             return true;
@@ -297,11 +275,11 @@ public class FileIgnoreFilter
     /// </summary>
     public bool ShouldIgnoreDirectory(string directoryPath)
     {
-        if (CustomIgnoreGlobs.Count > 0)
+        if (_customMatcher is not null)
         {
             var dirNormalized = directoryPath.Replace('\\', '/').Trim('/');
-            if (MatchesCustomGlobs(dirNormalized, CustomIgnoreGlobs) ||
-                MatchesCustomGlobs(dirNormalized + "/_check_", CustomIgnoreGlobs))
+            if (MatchesCompiledGlobs(dirNormalized) ||
+                MatchesCompiledGlobs(dirNormalized + "/_check_"))
             {
                 _logger.LogDebug("Ignoring directory (custom glob): {DirectoryPath}", directoryPath);
                 return true;
@@ -310,8 +288,18 @@ public class FileIgnoreFilter
 
         var normalized = NormalizePath(directoryPath) + "/";
 
-        var shouldIgnore = _directoryPatterns.Any(p =>
-            normalized.EndsWith(p, StringComparison.Ordinal) || normalized.Contains("/" + p, StringComparison.Ordinal) || normalized.StartsWith(p, StringComparison.Ordinal));
+        var shouldIgnore = false;
+        for (var i = 0; i < DirectoryPatterns.Length; i++)
+        {
+            var p = DirectoryPatterns[i];
+            if (normalized.EndsWith(p, StringComparison.Ordinal)
+                || normalized.Contains(NestedDirectoryPatterns[i], StringComparison.Ordinal)
+                || normalized.StartsWith(p, StringComparison.Ordinal))
+            {
+                shouldIgnore = true;
+                break;
+            }
+        }
 
         shouldIgnore = shouldIgnore || GeneratedPathFragments.Any(normalized.Contains);
         shouldIgnore = shouldIgnore || ReverseDomainPackageDirectory.IsMatch(normalized);
@@ -417,18 +405,18 @@ public class FileIgnoreFilter
             .ToList();
 
     /// <summary>
-    /// Matches <see cref="_rootOnlyDirectoryNames"/>, but only for a top-level directory —
+    /// Matches <see cref="RootOnlyDirectoryNames"/>, but only for a top-level directory —
     /// `Library/` at the root of a Unity project is a generated cache, `src/Library/` is code.
     /// </summary>
-    private bool IsRootOnlyIgnoredDirectory(string normalizedWithTrailingSlash)
+    private static bool IsRootOnlyIgnoredDirectory(string normalizedWithTrailingSlash)
     {
         var trimmed = normalizedWithTrailingSlash.Trim('/');
-        return !trimmed.Contains('/') && _rootOnlyDirectoryNames.Contains(trimmed);
+        return !trimmed.Contains('/') && RootOnlyDirectoryNames.Contains(trimmed);
     }
 
     private static string NormalizePath(string path) => path.Replace("\\", "/").ToLowerInvariant();
 
-    private bool IsBundledAssetFile(string normalizedFileName)
+    private static bool IsBundledAssetFile(string normalizedFileName)
     {
         var extension = Path.GetExtension(normalizedFileName);
         if (extension is not ".js" and not ".css")
@@ -436,6 +424,6 @@ public class FileIgnoreFilter
             return false;
         }
 
-        return _bundledAssetPrefixes.Any(normalizedFileName.StartsWith);
+        return BundledAssetPrefixes.Any(normalizedFileName.StartsWith);
     }
 }

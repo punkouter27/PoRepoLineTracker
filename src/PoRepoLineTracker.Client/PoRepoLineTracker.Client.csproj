@@ -1,16 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>preview</LangVersion>
-    <MinVerTagPrefix>v</MinVerTagPrefix>
-    <MinVerDefaultPreReleaseIdentifiers>alpha.0</MinVerDefaultPreReleaseIdentifiers>
-    <ImplicitUsings>enable</ImplicitUsings>
     <!-- Rule 1.2 — trimming enabled.
          The former blocker was reflection-based JSON: with the reflection resolver reachable, the
          trimmer had to keep member metadata alive for anything that might be serialized, and the
          published app failed at runtime with 'CtorNotLocated' for MainLayout. AppJsonSerializerContext
-         removed that resolver from the client entirely (see AppJsonOptions), so the only remaining
+         removed that resolver from the client entirely, so the only remaining
          reflection is Blazor's own component activation — which the SDK roots for us, plus the
          explicit roots in TrimmerRoots.xml for the types reached only from markup.
          AOT stays off: it is a separate switch with a large build-time cost and no rule requiring it. -->
@@ -53,7 +48,6 @@
          source-generated resolver the HTTP calls use — see AnalysisFeedClient. -->
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Radzen.Blazor" />
-    <PackageReference Include="FluentValidation" />
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 

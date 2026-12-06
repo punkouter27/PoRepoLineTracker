@@ -36,7 +36,7 @@ public sealed class RepositoryCommandClient(
         "Delete Repository", "Delete");
 
     public Task<bool> ConfirmRemoveAllAsync() => ConfirmAsync(
-        "Are you sure you want to remove ALL repositories? This action cannot be undone.",
+        "Remove all tracked repositories and start clean?\n\nThis deletes all commit history, code-health snapshots, local clones, and webhooks for your repositories. Your account and settings stay. This cannot be undone.",
         "Remove All Repositories", "Remove All");
 
     public Task<bool> ConfirmReanalyzeAsync(GitHubRepository repo) => ConfirmAsync(
@@ -93,7 +93,7 @@ public sealed class RepositoryCommandClient(
     {
         try
         {
-            var response = await send();
+            using var response = await send();
 
             if (response.IsSuccessStatusCode)
             {
