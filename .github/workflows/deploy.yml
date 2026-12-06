@@ -1,7 +1,7 @@
 name: Build & Deploy
 
 # The only workflow in this repo: check formatting, build (Release, warnings are errors), run the Unit and
-# Integration tiers (Integration uses Testcontainers Azurite on the runner's Docker), publish, deploy to App Service,
+# Integration tiers, publish, deploy to App Service,
 # confirm the new build is the one answering. A red check stops the deploy and the live site keeps its last good
 # build. E2E tiers and Bicep run locally, not here.
 #

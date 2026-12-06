@@ -1,17 +1,17 @@
 # Tests
 
-Four tiers (counts as of 2026-12-06):
+Four tiers (kept within caps: Unit ≤ 100, Integration ≤ 50, E2E API ≤ 25, E2E UI ≤ 25):
 
-| Tier | Tests | What | Where it runs |
-| --- | --- | --- | --- |
-| `PoRepoLineTracker.Unit` | 267 | Pure logic, no I/O | CI + locally |
-| `PoRepoLineTracker.Integration` | 44 | API and storage behaviour through the ASP.NET host | CI + locally |
-| `PoRepoLineTracker.E2EAPI` | 25 | API contract against a running host | locally |
-| `PoRepoLineTracker.E2EUI` | 27 | Playwright browser flows (mobile + desktop) | locally, against the trimmed Release publish (`pwsh scripts/run-e2e.ps1`) |
+| Tier | What | Where it runs |
+| --- | --- | --- |
+| `PoRepoLineTracker.Unit` | Pure logic, no I/O | CI + locally |
+| `PoRepoLineTracker.Integration` | API and storage behaviour through the ASP.NET host | CI + locally |
+| `PoRepoLineTracker.E2EAPI` | API contract against a running host | locally |
+| `PoRepoLineTracker.E2EUI` | Playwright browser flows (mobile + desktop) | locally, against the trimmed Release publish (`pwsh scripts/run-e2e.ps1`) |
 
-- **Integration** uses Testcontainers Azurite when Docker is running. Without Docker it prints
-  "Docker is not running, so the Integration tier uses in-memory storage substitutes…" and runs against substitutes
-  (a local Azurite on 127.0.0.1:10002 is used if one is listening).
+- **Integration** uses in-memory storage substitutes by default, or real Azure Table Storage when
+  `TEST_AZURE_TABLE_STORAGE_SERVICE_URL` / `TEST_AZURE_TABLE_STORAGE_CONNECTION_STRING` is configured. Local storage
+  emulators are never used.
 - **E2E tiers** SKIP every test, with "No app instance reachable at <url>", when nothing answers at `E2E_BASE_URL`
   (API default http://localhost:5002, UI default https://localhost:5003; the UI tier needs HTTPS because of
   `upgrade-insecure-requests`). E2EUI also skips with "Playwright browser unavailable" until

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Azure.Data.Tables;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -15,8 +16,8 @@ namespace PoRepoLineTracker.Integration;
 /// <summary>
 /// Unlike <see cref="CustomWebApplicationFactory"/>, this factory does NOT replace the
 /// authentication stack — the point of these tests is to exercise the real
-/// <see cref="FakeAuthHandler"/> the app ships. Storage is still mocked so the host
-/// needs no Azurite.
+/// <see cref="FakeAuthHandler"/> the app ships. Storage is mocked so the host
+/// stays self-contained with no external dependency.
 /// </summary>
 public class RealAuthFactory : WebApplicationFactory<Program>
 {
@@ -36,14 +37,20 @@ public class RealAuthFactory : WebApplicationFactory<Program>
                 { "EnableConsoleExporters", "false" },
                 { "APPLICATIONINSIGHTS_CONNECTION_STRING", "" },
                 { "ApplicationInsights:ConnectionString", "" },
-                { "AzureTableStorage:ConnectionString", "UseDevelopmentStorage=true" },
                 { "GitHub:LocalReposPath", CustomWebApplicationFactory.TestRepoRoot }
             });
         });
 
         builder.ConfigureServices(services =>
         {
-            // Storage is irrelevant to auth/diag behaviour — mock it so no container is needed.
+            // Storage is irrelevant to auth/diag behaviour — mock it with a failing table client so
+            // /api/diag proves exception messages naming internal endpoints never leak.
+            services.RemoveAll<TableServiceClient>();
+            var failingTables = Substitute.For<TableServiceClient>();
+            failingTables.GetTableClient(Arg.Any<string>()).Returns(_ =>
+                throw new InvalidOperationException("Simulated storage outage for https://stporepolinetracker2.table.core.windows.net/"));
+            services.AddSingleton(failingTables);
+
             services.RemoveAll<IRepositoryDataService>();
             services.RemoveAll<IUserService>();
             services.RemoveAll<IUserPreferencesService>();
@@ -248,9 +255,8 @@ public class FakeAuthAndDiagTests : IClassFixture<RealAuthFactory>
     }
 
     /// <summary>
-    /// Anonymous, so the payload must carry statuses and fixed text only. Storage here has no
-    /// Azurite behind it, so the table check throws and the test also proves that an exception's
-    /// MESSAGE (which names the endpoint) never reaches the wire, only its type.
+    /// Anonymous, so the payload must carry statuses and fixed text only. Storage here throws an
+    /// exception whose MESSAGE names an internal endpoint, proving only the exception type reaches the wire.
     /// </summary>
     [Fact]
     public async Task ApiDiag_Never_Exposes_Secrets_Or_Internals()
@@ -260,7 +266,7 @@ public class FakeAuthAndDiagTests : IClassFixture<RealAuthFactory>
         string[] forbidden =
         [
             RealAuthFactory.KnownSecret, "test-client-secret", "test-client-id",
-            "UseDevelopmentStorage", "AccountKey", "devstoreaccount1", "127.0.0.1", "localhost",
+            "AccountKey", "stporepolinetracker2", "127.0.0.1", "localhost",
             "vault.azure.net", "://", "PoRepoLineTrackerRepositories", CustomWebApplicationFactory.TestRepoRoot,
             ":\\", "   at ", "StackTrace", "@", "tenant", "subscription"
         ];

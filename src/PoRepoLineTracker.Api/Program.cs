@@ -110,8 +110,8 @@ namespace PoRepoLineTracker.Api
             var app = builder.Build();
 
             // Fail at startup, where the deploy's health gate sees it, rather than at the first
-            // sign-in or table read: without these Production falls back to cookie-only auth and
-            // to Azurite, neither of which works there. The GitHub pair comes from Key Vault
+            // sign-in or table read: without these Production falls back to cookie-only auth or
+            // fails on the first table call. The GitHub pair comes from Key Vault
             // (PoRepoLineTracker--GitHub--*), the storage URL from an App Setting.
             if (app.Environment.IsProduction())
             {

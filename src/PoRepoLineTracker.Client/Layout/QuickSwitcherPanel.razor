@@ -8,10 +8,10 @@
 <div class="qs" @onkeydown="OnKeyDown">
     <div class="qs__search">
         <RadzenIcon Icon="search" class="qs__search-icon" />
-        <input @ref="_input" class="qs__input" type="text" placeholder="Jump to a repository or page…" autocomplete="off"
-               spellcheck="false" role="combobox" aria-expanded="true" aria-controls="qs-list" aria-label="Jump to"
-               aria-activedescendant="@(_results.Count > 0 ? $"qs-opt-{_active}" : null)"
-               value="@_query" @oninput="OnInput" />
+        <RadzenTextBox @ref="_input" class="qs__input" Placeholder="Jump to a repository or page…" AutoCompleteType="AutoCompleteType.Off"
+                       spellcheck="false" role="combobox" aria-expanded="true" aria-controls="qs-list" aria-label="Jump to"
+                       aria-activedescendant="@(_results.Count > 0 ? $"qs-opt-{_active}" : null)"
+                       Value="@_query" @oninput="OnInput" />
         <kbd class="qs__kbd">Esc</kbd>
     </div>
     <ul id="qs-list" class="qs__list" role="listbox" aria-label="Results">
@@ -56,7 +56,7 @@
     ];
 
     private readonly Entry[] _pages = BuildPages();
-    private ElementReference _input;
+    private RadzenTextBox? _input;
     private string _query = string.Empty;
     private int _active;
     private List<Entry>? _repositories;
@@ -97,7 +97,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (firstRender && _input is not null)
         {
             try { await _input.FocusAsync(); } catch (Exception) { }
         }

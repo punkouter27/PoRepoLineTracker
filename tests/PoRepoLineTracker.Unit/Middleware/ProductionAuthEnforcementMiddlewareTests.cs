@@ -8,15 +8,6 @@ using PoRepoLineTracker.Api.Middleware;
 
 namespace PoRepoLineTracker.Unit;
 
-/// <summary>
-/// The production sign-in gate, tested directly because nothing else can reach it.
-///
-/// <para>This middleware is a no-op outside Production, and every tier that drives a real host —
-/// Integration ("Test"), E2EAPI and E2EUI (Development) — therefore runs straight past it. That is
-/// exactly how it came to send every unauthenticated page request to github.com: local said 200,
-/// the deployed site said 302 to another origin, and no test could see the difference. Unit tests
-/// against a substituted environment are the only place the Production branch executes.</para>
-/// </summary>
 public class ProductionAuthEnforcementMiddlewareTests
 {
     private bool _nextCalled;
@@ -51,12 +42,6 @@ public class ProductionAuthEnforcementMiddlewareTests
         return context;
     }
 
-    /// <summary>
-    /// Everything the gate must let through: any request outside Production; in Production the
-    /// login page and the anonymous endpoints (README badges are fetched by GitHub's image proxy,
-    /// which cannot follow a sign-in redirect), /api and /hubs (they answer 401 themselves), and
-    /// any signed-in request.
-    /// </summary>
     [Theory]
     [InlineData("Development", "/insights", false)]
     [InlineData("Test", "/insights", false)]
@@ -77,29 +62,18 @@ public class ProductionAuthEnforcementMiddlewareTests
     }
 
     [Fact]
-    public async Task Production_UnauthenticatedPage_RedirectsToLoginPageWithRelativeReturnUrl()
+    public async Task Production_UnauthenticatedPagesAndPrefixLookAlikes_RedirectToLoginWithRelativeReturnUrl()
     {
         var context = await InvokeAsync("Production", "/repositories/2025", "?tab=languages");
-
         context.Response.StatusCode.Should().Be(StatusCodes.Status302Found);
-
         var location = context.Response.Headers.Location.ToString();
-        location.Should().StartWith("/login?returnUrl=");
-        location.Should().NotContain("github.com");
-
+        location.Should().StartWith("/login?returnUrl=").And.NotContain("github.com");
         var returnUrl = Uri.UnescapeDataString(location.Split("returnUrl=")[1]);
         Uri.IsWellFormedUriString(returnUrl, UriKind.Absolute).Should().BeFalse();
         returnUrl.Should().StartWith("/repositories/2025?tab=languages");
         _nextCalled.Should().BeFalse();
-    }
 
-    [Fact]
-    public async Task Production_PathsSharingPrefix_AreStillGated()
-    {
-        var context = await InvokeAsync("Production", "/loginfoo");
-        context.Response.StatusCode.Should().Be(StatusCodes.Status302Found);
-
-        var context2 = await InvokeAsync("Production", "/healthcheck-public");
-        context2.Response.StatusCode.Should().Be(StatusCodes.Status302Found);
+        (await InvokeAsync("Production", "/loginfoo")).Response.StatusCode.Should().Be(StatusCodes.Status302Found);
+        (await InvokeAsync("Production", "/healthcheck-public")).Response.StatusCode.Should().Be(StatusCodes.Status302Found);
     }
 }

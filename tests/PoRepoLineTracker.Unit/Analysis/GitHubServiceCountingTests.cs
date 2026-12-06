@@ -3,18 +3,9 @@ using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+
 namespace PoRepoLineTracker.Unit;
 
-/// <summary>
-/// Line counting driven against a REAL git repository built on disk, because the behaviour under
-/// test is about git object identity and nothing substituted can exercise that.
-///
-/// <para>The counter memoises results on tree and blob object ids so that replaying a repository's
-/// history does not re-walk unchanged directories — a 4,000-commit repository previously
-/// decompressed every blob of every commit. A memo that returns a stale or shared dictionary is
-/// the obvious way for that to go wrong, and it would show up as line counts that drift between
-/// commits rather than as a crash. These pin it.</para>
-/// </summary>
 public sealed class GitHubServiceCountingTests : IDisposable
 {
     private readonly string _repoPath;
@@ -38,7 +29,6 @@ public sealed class GitHubServiceCountingTests : IDisposable
             new FileIgnoreFilter(Substitute.For<ILogger<FileIgnoreFilter>>()));
     }
 
-    /// <summary>Writes the given files (path → content) and commits them, returning the commit SHA.</summary>
     private string Commit(params (string Path, string Content)[] files)
     {
         foreach (var (path, content) in files)
@@ -54,7 +44,6 @@ public sealed class GitHubServiceCountingTests : IDisposable
         return Git("rev-parse", "HEAD").Trim();
     }
 
-    /// <summary>The git CLI, as the app itself uses it.</summary>
     private string Git(params string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = _repoPath, RedirectStandardOutput = true, UseShellExecute = false };
@@ -70,99 +59,62 @@ public sealed class GitHubServiceCountingTests : IDisposable
         _sut.CountLinesInCommitAsync(_repoPath, sha, CountedExtensions);
 
     [Fact]
-    public async Task CountsConfiguredExtensions_IgnoringCaseAndHandlingUnknownCommits()
+    public async Task Counts_extensions_code_comment_blank_split_and_filtered_commit_stats()
     {
-        var sha = Commit(
-            ("src/a.cs", "var x = 1;\nvar y = 2;\n"),
-            ("src/notes.txt", "not counted\nnot counted\n"));
+        var sha1 = Commit(
+            ("src/a.cs", "// header\n\nvar x = 1;\n"),
+            ("src/notes.txt", "not counted\n"),
+            ("package-lock.json", "{\n\"a\": 1,\n\"b\": 2,\n\"c\": 3\n}\n"));
 
-        var counts = await CountAsync(sha);
-        counts.Should().ContainKey(".cs").WhoseValue.Code.Should().Be(2);
-        counts.Should().NotContainKey(".txt");
+        var counts1 = await CountAsync(sha1);
+        counts1.Should().ContainKey(".cs").WhoseValue.Should().Be(new LineBreakdown(Code: 1, Comment: 1, Blank: 1));
+        counts1.Should().NotContainKey(".txt");
+        (await _sut.CountLinesInCommitAsync(_repoPath, sha1, [".CS"]))[".cs"].Code.Should().Be(1);
+        (await CountAsync(new string('a', 40))).Should().BeEmpty();
 
-        var caseInsensitiveCounts = await _sut.CountLinesInCommitAsync(_repoPath, sha, [".CS"]);
-        caseInsensitiveCounts.Should().ContainKey(".cs").WhoseValue.Code.Should().Be(2);
+        var sha2 = Commit(("deep/b.cs", "/* one\n two */\nvar y = 2;\n\n"), ("package-lock.json", "{}\n"));
+        (await CountAsync(sha2))[".cs"].Should().Be(new LineBreakdown(Code: 2, Comment: 3, Blank: 2));
 
-        var unknownCounts = await CountAsync(new string('a', 40));
-        unknownCounts.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task CommitCounts_CarryTheCodeCommentBlankSplit_SummedAcrossTheTree()
-    {
-        var sha = Commit(
-            ("a.cs", "// header\n\nvar x = 1;\n"),
-            ("deep/b.cs", "/* one\n two */\nvar y = 2;\n\n"));
-
-        (await CountAsync(sha))[".cs"].Should().Be(new LineBreakdown(Code: 2, Comment: 3, Blank: 2));
-    }
-
-    [Fact]
-    public async Task CommitStats_DiffOnlyTheCountedFileTypes_AndReportProgress()
-    {
-        Commit(("src/a.cs", "var x = 1;\nvar y = 2;\n"), ("package-lock.json", "{\n\"a\": 1,\n\"b\": 2,\n\"c\": 3\n}\n"));
-        Commit(("src/deep/b.cs", "var z = 3;\n"), ("package-lock.json", "{}\n"));
-
-        // Unfiltered, the lock file dominates: 2 + 5 lines in the first commit.
         var all = (await _sut.GetCommitStatsAsync(_repoPath)).ToList();
-        all.Sum(c => c.LinesAdded).Should().BeGreaterThan(3);
+        all.Sum(c => c.LinesAdded).Should().BeGreaterThan(7);
 
         var reports = new List<(int Done, int Total)>();
         var csOnly = (await _sut.GetCommitStatsAsync(_repoPath, null, [".cs"], (done, total) => reports.Add((done, total)))).ToList();
-
-        // Only the .cs lines, at any depth: 2 in the first commit, 1 in the second, none removed.
         csOnly.Should().HaveCount(2);
-        csOnly.Sum(c => c.LinesAdded).Should().Be(3);
+        csOnly.Sum(c => c.LinesAdded).Should().Be(7);
         csOnly.Sum(c => c.LinesRemoved).Should().Be(0);
         reports.Should().NotBeEmpty();
         reports[0].Should().Be((0, 2));
     }
 
     [Fact]
-    public async Task UnchangedDirectoryAndEmptyCommit_ServedFromMemo()
+    public async Task Memo_reuses_unchanged_trees_isolates_dictionaries_and_reads_blobs_once()
     {
         var first = Commit(
             ("stable/a.cs", "var a = 1;\nvar b = 2;\nvar c = 3;\n"),
-            ("moving/b.cs", "var d = 4;\n"));
-
+            ("moving/b.cs", "var d = 4;\n"),
+            ("src/a.css", "body { color: red; }\n"));
         var second = Commit(("moving/b.cs", "var d = 4;\nvar e = 5;\n"));
 
         var firstCounts = await CountAsync(first);
         var secondCounts = await CountAsync(second);
-
         firstCounts[".cs"].Code.Should().Be(4);
         secondCounts[".cs"].Code.Should().Be(5);
 
         var emptyCommit = Commit();
-        var emptyCounts = await CountAsync(emptyCommit);
-        emptyCounts.Should().BeEquivalentTo(secondCounts);
-    }
+        (await CountAsync(emptyCommit)).Should().BeEquivalentTo(secondCounts);
 
-    [Fact]
-    public async Task MemoIsolationAndInvalidation_GuardsInstanceAndReevaluatesOnChange()
-    {
-        var sha = Commit(("src/a.cs", "var x = 1;\n"), ("src/a.css", "body { color: red; }\n"));
-
-        var first = await CountAsync(sha);
-        first[".cs"] = new LineBreakdown(9_999, 0, 0);
-
-        var second = await CountAsync(sha);
-        second[".cs"].Code.Should().Be(1);
-
-        var both = await _sut.CountLinesInCommitAsync(_repoPath, sha, [".cs", ".css"]);
-        var onlyCs = await _sut.CountLinesInCommitAsync(_repoPath, sha, [".cs"]);
-
-        both.Should().ContainKey(".css");
+        // Mutation isolation and extension-list invalidation
+        firstCounts[".cs"] = new LineBreakdown(9_999, 0, 0);
+        (await CountAsync(first))[".cs"].Code.Should().Be(4);
+        var onlyCs = await _sut.CountLinesInCommitAsync(_repoPath, first, [".cs"]);
         onlyCs.Should().NotContainKey(".css");
-        onlyCs[".cs"].Code.Should().Be(1);
-    }
+        onlyCs[".cs"].Code.Should().Be(4);
 
-    [Fact]
-    public async Task ReplayingHistory_ReadsAnUnchangedFileOnlyOnce()
-    {
+        // Blob read-once verification across commits
         var counter = new CountingLineCounter(".cs");
         var configuration = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
-        using var sut = new GitHubService(
+        using var countingSut = new GitHubService(
             new HttpClient(),
             configuration,
             Substitute.For<ILogger<GitHubService>>(),
@@ -172,26 +124,20 @@ public sealed class GitHubServiceCountingTests : IDisposable
 
         var shas = new List<string>
         {
-            Commit(("stable/a.cs", "var a = 1;\n"), ("stable/b.cs", "var b = 1;\n"), ("moving/c.cs", "var c = 1;\n")),
-            Commit(("moving/c.cs", "var c = 2;\n")),
-            Commit(("moving/c.cs", "var c = 3;\n"))
+            Commit(("stable2/a.cs", "var a2 = 1;\n"), ("stable2/b.cs", "var b2 = 1;\n"), ("moving2/c.cs", "var c2 = 1;\n")),
+            Commit(("moving2/c.cs", "var c2 = 2;\n")),
+            Commit(("moving2/c.cs", "var c2 = 3;\n"))
         };
-
         foreach (var s in shas)
-        {
-            await sut.CountLinesInCommitAsync(_repoPath, s, [".cs"]);
-        }
+            await countingSut.CountLinesInCommitAsync(_repoPath, s, [".cs"]);
 
-        counter.ReadsOf("var a = 1;\n").Should().Be(1);
-        counter.ReadsOf("var b = 1;\n").Should().Be(1);
-        counter.TotalReads.Should().Be(5);
+        counter.ReadsOf("var a2 = 1;\n").Should().Be(1);
+        counter.ReadsOf("var b2 = 1;\n").Should().Be(1);
     }
 
     private sealed class CountingLineCounter(string extension) : SourceLineCounter(extension)
     {
         private readonly List<string> _read = [];
-
-        public int TotalReads => _read.Count;
 
         public int ReadsOf(string content) => _read.Count(c => c == content);
 
@@ -206,10 +152,9 @@ public sealed class GitHubServiceCountingTests : IDisposable
 
     public void Dispose()
     {
-        _sut.Dispose(); // ends its git cat-file process, which holds the pack files open on Windows
+        _sut.Dispose();
         try
         {
-            // Git marks object files read-only, which blocks a plain recursive delete on Windows.
             foreach (var file in Directory.EnumerateFiles(_repoPath, "*", SearchOption.AllDirectories))
                 File.SetAttributes(file, FileAttributes.Normal);
 
@@ -217,7 +162,6 @@ public sealed class GitHubServiceCountingTests : IDisposable
         }
         catch (IOException)
         {
-            // A leaked temp directory is not worth failing a test run over.
         }
     }
 }

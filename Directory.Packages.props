@@ -50,7 +50,6 @@
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <!-- Testing Frameworks — single stack: xunit + NSubstitute + FluentAssertions.
          Playwright uses the core package (no NUnit/MSTest base) so E2EUI stays on xunit. -->
-    <PackageVersion Include="Testcontainers.Azurite" Version="4.16.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.0" />
     <PackageVersion Include="FluentAssertions" Version="8.11.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />

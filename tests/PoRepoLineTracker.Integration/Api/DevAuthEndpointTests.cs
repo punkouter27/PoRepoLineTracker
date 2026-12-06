@@ -1,4 +1,5 @@
 using System.Net;
+using Azure.Data.Tables;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -29,13 +30,14 @@ public class DevAuthFactory : WebApplicationFactory<Program>
                 { "EnableConsoleExporters", "false" },
                 { "APPLICATIONINSIGHTS_CONNECTION_STRING", "" },
                 { "ApplicationInsights:ConnectionString", "" },
-                { "AzureTableStorage:ConnectionString", "UseDevelopmentStorage=true" },
                 { "GitHub:LocalReposPath", CustomWebApplicationFactory.TestRepoRoot }
             });
         });
 
         builder.ConfigureServices(services =>
         {
+            services.RemoveAll<TableServiceClient>();
+            services.AddSingleton(Substitute.For<TableServiceClient>());
             services.RemoveAll<IRepositoryDataService>();
             services.RemoveAll<IUserService>();
             services.RemoveAll<IUserPreferencesService>();

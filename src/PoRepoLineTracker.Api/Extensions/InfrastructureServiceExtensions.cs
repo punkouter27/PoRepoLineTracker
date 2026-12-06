@@ -28,24 +28,9 @@ public static class InfrastructureServiceExtensions
         IConfiguration configuration,
         IWebHostEnvironment environment)
     {
-        // Azure Table Storage — Azurite, cloud endpoint, or connection string fallback
+        // Azure Table Storage — real Azure Table Storage only (emulator strings are refused)
         services.AddSingleton<Azure.Data.Tables.TableServiceClient>(sp =>
-        {
-            var config = sp.GetRequiredService<IConfiguration>();
-            var connStr = config[ConfigKeys.AzureTableStorage.ConnectionString] ?? config[ConfigKeys.AzureTableStorage.TablesConnectionString];
-
-            if (!string.IsNullOrEmpty(connStr) && connStr.Contains("UseDevelopmentStorage", StringComparison.OrdinalIgnoreCase))
-                return new Azure.Data.Tables.TableServiceClient(connStr);
-
-            var storageEndpoint = config[ConfigKeys.AzureTableStorage.ServiceUrl];
-            if (!string.IsNullOrEmpty(storageEndpoint))
-                return new Azure.Data.Tables.TableServiceClient(new Uri(storageEndpoint), new DefaultAzureCredential());
-
-            if (!string.IsNullOrEmpty(connStr))
-                return new Azure.Data.Tables.TableServiceClient(connStr);
-
-            return new Azure.Data.Tables.TableServiceClient("UseDevelopmentStorage=true");
-        });
+            CreateTableServiceClient(sp.GetRequiredService<IConfiguration>()));
 
         // OpenAPI
         services.AddOpenApi(options =>
@@ -251,6 +236,49 @@ public static class InfrastructureServiceExtensions
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// Creates the <see cref="Azure.Data.Tables.TableServiceClient"/> against real Azure Table Storage.
+    /// Explicitly refuses local storage emulators (UseDevelopmentStorage, devstoreaccount1, localhost/127.0.0.1).
+    /// </summary>
+    internal static Azure.Data.Tables.TableServiceClient CreateTableServiceClient(IConfiguration config)
+    {
+        var storageEndpoint = config[ConfigKeys.AzureTableStorage.ServiceUrl];
+        if (!string.IsNullOrWhiteSpace(storageEndpoint))
+        {
+            if (IsEmulatorStorageSetting(storageEndpoint))
+                throw new InvalidOperationException("Local storage emulators are not supported. Configure AzureTableStorage:ServiceUrl with a real Azure Table Storage endpoint.");
+
+            return new Azure.Data.Tables.TableServiceClient(new Uri(storageEndpoint), new DefaultAzureCredential());
+        }
+
+        var connStr = config[ConfigKeys.AzureTableStorage.ConnectionString] ?? config[ConfigKeys.AzureTableStorage.TablesConnectionString];
+        if (!string.IsNullOrWhiteSpace(connStr))
+        {
+            if (IsEmulatorStorageSetting(connStr))
+                throw new InvalidOperationException("Local storage emulators are not supported. Configure real Azure Table Storage via AzureTableStorage:ServiceUrl or AzureTableStorage:ConnectionString.");
+
+            return new Azure.Data.Tables.TableServiceClient(connStr);
+        }
+
+        throw new InvalidOperationException(
+            "Azure Table Storage is not configured. Set AzureTableStorage:ServiceUrl or AzureTableStorage:ConnectionString to a real Azure Table Storage account.");
+    }
+
+    internal static bool IsEmulatorStorageSetting(string value)
+    {
+        if (value.Contains("UseDevelopmentStorage", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("devstoreaccount1", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.IsLoopback)
+            return true;
+
+        return value.Contains("127.0.0.1:10002", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("localhost:10002", StringComparison.OrdinalIgnoreCase);
     }
 }
 

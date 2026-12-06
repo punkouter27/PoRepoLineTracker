@@ -40,7 +40,8 @@ PoRepoLineTracker is a self-hosted GitHub repository analytics app built with Bl
 ### Prerequisites
 
 - .NET 10 SDK
-- Docker Desktop (Azurite + Jaeger via compose)
+- Azure CLI (`az login` for Key Vault and real Azure Table Storage via `DefaultAzureCredential`)
+- Docker Desktop (optional, Jaeger OTLP trace UI via compose)
 
 ### Start dependencies
 
@@ -67,8 +68,7 @@ In a browser, Development also has a sign-in bypass: `/auth/login` signs you in 
 ## CI and deployment
 
 [.github/workflows/deploy.yml](.github/workflows/deploy.yml) is the only workflow. Every push to `master`:
-format check → Release build (warnings are errors) → Unit tier (267 tests) → Integration tier (44 tests,
-Testcontainers Azurite on the runner's Docker) → publish → deploy to the Linux App Service
+format check → Release build (warnings are errors) → Unit tier → Integration tier → publish → deploy to the Linux App Service
 `app-porepolinetracker2` → wait until `/health/live` answers with the pushed commit in `X-Commit`. A red step stops
 the deploy and the live site keeps its last good build. Nothing runs on pull requests.
 

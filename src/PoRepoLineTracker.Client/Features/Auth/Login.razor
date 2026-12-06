@@ -1,7 +1,6 @@
 @page "/login"
 @layout BareLayout
 @inject NavigationManager Navigation
-@inject Microsoft.AspNetCore.Components.WebAssembly.Hosting.IWebAssemblyHostEnvironment HostEnv
 @using Radzen
 @using Radzen.Blazor
 
@@ -44,17 +43,6 @@
                           ButtonStyle="ButtonStyle.Primary"
                           class="login-cta-btn"
                           Click="@SignIn" />
-
-            @if (HostEnv.Environment == "Development")
-            {
-                <RadzenButton Text="Dev Sign-In (Local Bypass)"
-                              Icon="developer_mode"
-                              aria-label="Dev Sign-In"
-                              ButtonStyle="ButtonStyle.Base"
-                              Variant="Variant.Outlined"
-                              Size="ButtonSize.Small"
-                              Click="@(() => Navigation.NavigateTo("auth/login?dev=true", forceLoad: true))" />
-            }
         </RadzenStack>
     </RadzenCard>
 </div>

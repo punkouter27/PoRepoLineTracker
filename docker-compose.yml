@@ -1,20 +1,9 @@
 # Local development services for PoRepoLineTracker
+# Azure Table Storage always uses real Azure Table Storage (never an emulator).
 # Start with: docker compose up -d
 # Stop with:  docker compose down
 
 services:
-  azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:latest
-    container_name: porepolinetracker-azurite
-    ports:
-      - "10000:10000"   # Blob
-      - "10001:10001"   # Queue
-      - "10002:10002"   # Table
-    volumes:
-      - azurite-data:/data
-    command: "azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --loose"
-    restart: unless-stopped
-
   # OTLP trace collector + UI. The app already emits OpenTelemetry spans for every request,
   # outbound HTTP call and analysis step; without a collector listening they were built and
   # dropped, and /diag correctly reported the OTLP exporter as "Not configured".
@@ -36,6 +25,3 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     restart: unless-stopped
-
-volumes:
-  azurite-data:

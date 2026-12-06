@@ -16,9 +16,8 @@ public class LineSplitStorageTests
     [Fact]
     public async Task LineHistory_ReportsSplitForNewRows_AndNullForRowsWrittenBeforeIt()
     {
-        // Without Docker the tier runs on substitutes (AzuriteFixture prints why); there is no
-        // real table to read an old-shape row back from, so there is nothing to check here.
-        if (AzuriteState.ConnectionString is not { } connectionString) return;
+        // Requires live real Azure Table Storage via TEST_AZURE_TABLE_STORAGE_*; skipped when unset.
+        if (TableStorageTestState.CreateClientOrNull() is not { } tables) return;
 
         var commitTable = "LineSplit" + Guid.NewGuid().ToString("N")[..12];
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -26,7 +25,6 @@ public class LineSplitStorageTests
             [ConfigKeys.AzureTableStorage.RepositoryTableName] = "LineSplitRepos" + Guid.NewGuid().ToString("N")[..12],
             [ConfigKeys.AzureTableStorage.CommitLineCountTableName] = commitTable
         }).Build();
-        var tables = new TableServiceClient(connectionString);
         var sut = new RepositoryDataService(tables, configuration, NullLogger<RepositoryDataService>.Instance);
 
         var repositoryId = RepositoryId.New();

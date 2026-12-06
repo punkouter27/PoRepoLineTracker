@@ -1,10 +1,10 @@
-# setup.ps1 — First-run setup for PoRepoLineTracker on a new machine.
+﻿# setup.ps1 — First-run setup for PoRepoLineTracker on a new machine.
 # Run from the repo root: .\scripts\setup.ps1
 #
 # This script:
 #   1. Checks for and installs prerequisites via Winget (Docker, .NET 10 SDK, Azure CLI)
-#   2. Initializes Docker and starts Azurite
-#   3. Checks Azure CLI login status for Key Vault access
+#   2. Initializes Docker and starts Jaeger (OTLP trace UI; Table Storage uses real Azure Table Storage)
+#   3. Checks Azure CLI login status for Key Vault and Table Storage access (DefaultAzureCredential)
 #   4. Stops any orphaned PoRepoLineTracker.Api / dotnet processes holding local app ports (5000-5003)
 
 $ErrorActionPreference = "Stop"
@@ -51,8 +51,8 @@ if (-not (Test-Command "az")) {
     Write-Host "OK: Azure CLI installed" -ForegroundColor Green
 }
 
-# ── 2. Docker + Azurite ───────────────────────────────────────────────────
-Write-Host "`nStarting Docker services..." -ForegroundColor Cyan
+# ── 2. Docker + Jaeger ────────────────────────────────────────────────────
+Write-Host "`nStarting Docker services (Jaeger OTLP)..." -ForegroundColor Cyan
 
 # Ensure Docker is running. $LASTEXITCODE, not try/catch: a native command that exits non-zero
 # does not throw, so the catch this used to rely on never ran and the script carried on to a
@@ -63,14 +63,14 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-# Start Azurite via docker compose
+# Start Jaeger via docker compose (Table Storage uses real Azure Table Storage)
 Push-Location $RepoRoot
 try {
     docker compose up -d
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "WARNING: Failed to start Azurite (exit $LASTEXITCODE)." -ForegroundColor Yellow
+        Write-Host "WARNING: Failed to start Jaeger (exit $LASTEXITCODE)." -ForegroundColor Yellow
     } else {
-        Write-Host "OK: Azurite started (ports 10000-10002) and Jaeger (UI on http://localhost:16686)" -ForegroundColor Green
+        Write-Host "OK: Jaeger started (UI on http://localhost:16686)" -ForegroundColor Green
     }
 } finally {
     Pop-Location

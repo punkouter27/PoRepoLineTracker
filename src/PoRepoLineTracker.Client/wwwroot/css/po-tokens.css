@@ -287,7 +287,8 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
 .po-account-menu .rz-navigation-menu { min-width: 14rem; }
 
 /* Quick switcher trigger (Ctrl/Cmd+K). Round like the gear on a phone; a pill with the shortcut on wider screens. */
-.po-header__search {
+.po-header__search,
+.po-header__search.rz-button {
   display: inline-flex;
   align-items: center;
   gap: var(--po-space-1);
@@ -299,13 +300,17 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
   border: 1px solid var(--po-border);
   background: var(--po-surface-2);
   color: var(--po-text-muted);
+  text-transform: none;
+  box-shadow: none;
   cursor: pointer;
   transition: border-color 120ms ease, color 120ms ease;
 }
-.po-header__search:hover { border-color: var(--po-accent); color: var(--po-accent); }
+.po-header__search:hover,
+.po-header__search.rz-button:hover { border-color: var(--po-accent); color: var(--po-accent); background: var(--po-surface-2); }
 .po-header__search-hint { display: inline-flex; gap: 2px; }
 @media (max-width: 640px) {
-  .po-header__search { padding: 0; width: 40px; }
+  .po-header__search,
+  .po-header__search.rz-button { padding: 0; width: 40px; }
   .po-header__search-hint { display: none; }
 }
 /* A 390px phone cannot hold the name, the email, the switcher and the gear on one row: the email and gear keep
@@ -314,7 +319,8 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
 @media (max-width: 480px) {
   .po-header__title { flex: 1 1 auto; overflow: hidden; }
   .po-header__title > span:last-child { overflow: hidden; text-overflow: ellipsis; }
-  .po-header__search { display: none; }
+  .po-header__search,
+  .po-header__search.rz-button { display: none; }
   .po-account-menu .rz-navigation-item-icon-children { display: none; }
   .po-account-menu .rz-navigation-item-link { padding: 4px; }
 }

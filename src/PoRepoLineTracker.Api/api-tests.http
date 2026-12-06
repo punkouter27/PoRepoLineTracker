@@ -1,6 +1,6 @@
 ### PoRepoLineTracker API Test Suite
 ### Base URL: https://localhost:5003 (launch profile `https`)
-### Requires: Azurite running (docker compose up -d) and the app in Development.
+### Requires: Azure CLI login (DefaultAzureCredential for real Azure Table Storage) and the app in Development.
 ###
 ### Auth: there is no login route for tools — Development/Test requests authenticate by
 ### sending X-Fake-User (a GUID verbatim; any other string hashes to a stable GUID).

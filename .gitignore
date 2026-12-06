@@ -26,12 +26,6 @@ appsettings.*.local.json
 .env.*
 .azure/
 
-# Azurite emulator state
-__blobstorage__/
-__queuestorage__/
-__azurite_db_*__.json
-AzuriteConfig
-
 # Compiled Bicep
 infra/*.json
 

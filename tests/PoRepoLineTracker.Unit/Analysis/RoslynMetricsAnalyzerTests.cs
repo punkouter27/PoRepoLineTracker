@@ -2,12 +2,6 @@ using FluentAssertions;
 
 namespace PoRepoLineTracker.Unit;
 
-/// <summary>
-/// The parsed C# metrics — Visual Studio's Code Metrics figures, computed from the syntax tree.
-///
-/// <para>These pin the arithmetic against hand-written source whose expected values can be counted
-/// by eye, which is the whole reason the analyzer takes text rather than a repository.</para>
-/// </summary>
 public class RoslynMetricsAnalyzerTests
 {
     private static RoslynMetricsAccumulator Analyze(string source, string path = "Test.cs")
@@ -17,17 +11,10 @@ public class RoslynMetricsAnalyzerTests
         return accumulator;
     }
 
-    // ── Cyclomatic complexity ───────────────────────────────────────────────────────────────
-
     [Fact]
-    public void CalculatesCyclomaticComplexity_ForStraightLineAndBranchingCode()
+    public void Calculates_cyclomatic_complexity_member_counts_and_line_types()
     {
-        var straight = Analyze("""
-            class C
-            {
-                int Add(int a, int b) => a + b;
-            }
-            """);
+        var straight = Analyze("class C { int Add(int a, int b) => a + b; }");
         straight.CyclomaticComplexity.Should().Be(1);
         straight.MemberCount.Should().Be(1);
 
@@ -45,26 +32,11 @@ public class RoslynMetricsAnalyzerTests
             """);
         branching.CyclomaticComplexity.Should().Be(6);
 
-        var shortCircuit = Analyze("""
-            class C
-            {
-                bool Check(string? a, string? b) => a != null && b != null || a == "x";
-            }
-            """);
-        shortCircuit.CyclomaticComplexity.Should().Be(3);
+        Analyze("class C { bool Check(string? a, string? b) => a != null && b != null || a == \"x\"; }")
+            .CyclomaticComplexity.Should().Be(3);
+        Analyze("class C { string Get(string? a) => a ?? \"fallback\"; }")
+            .CyclomaticComplexity.Should().Be(2);
 
-        var nullCoalesce = Analyze("""
-            class C
-            {
-                string Get(string? a) => a ?? "fallback";
-            }
-            """);
-        nullCoalesce.CyclomaticComplexity.Should().Be(2);
-    }
-
-    [Fact]
-    public void MeasuresMemberCountsAndLineTypes()
-    {
         var members = Analyze("""
             class C
             {
@@ -84,41 +56,17 @@ public class RoslynMetricsAnalyzerTests
             """);
         members.MemberCount.Should().Be(4);
 
-        var sourceLines = Analyze("""
-            // a comment line
-            class C
-            {
+        Analyze("// a comment line\nclass C\n{\n\n    // another comment\n\n    void M() { }\n}\n")
+            .SourceLines.Should().Be(4);
 
-                // another comment
-
-                void M() { }
-            }
-            """);
-        sourceLines.SourceLines.Should().Be(4);
-
-        var execLines = Analyze("""
-            class C
-            {
-                void M()
-                {
-                    var a = 1;
-                    var b = 2;
-                    System.Console.WriteLine(a + b);
-                }
-            }
-            """);
-        execLines.ExecutableLines.Should().Be(3);
+        Analyze("class C\n{\n    void M()\n    {\n        var a = 1;\n        var b = 2;\n        System.Console.WriteLine(a + b);\n    }\n}\n")
+            .ExecutableLines.Should().Be(3);
     }
 
     [Fact]
-    public void ComputesMaintainabilityIndex_AccuratelyAndAveragesPerMember()
+    public void Computes_maintainability_index_handles_unparseable_and_ranks_worst_members()
     {
-        var simple = Analyze("""
-            class C
-            {
-                int Add(int a, int b) => a + b;
-            }
-            """);
+        var simple = Analyze("class C { int Add(int a, int b) => a + b; }");
         var tangled = Analyze("""
             class C
             {
@@ -134,56 +82,35 @@ public class RoslynMetricsAnalyzerTests
         tangled.MaintainabilityIndex.Should().NotBeNull();
         tangled.MaintainabilityIndex!.Value.Should().BeLessThan(simple.MaintainabilityIndex!.Value);
 
-        var body = string.Join("\n", Enumerable.Range(0, 200)
+        var body200 = string.Join("\n", Enumerable.Range(0, 200)
             .Select(i => $"    int M{i}(int a, int b) => a > b ? a + {i} : b - {i};"));
-        var averaged = Analyze($"class C\n{{\n{body}\n}}");
+        var averaged = Analyze($"class C\n{{\n{body200}\n}}");
         averaged.MemberCount.Should().Be(200);
         averaged.CyclomaticComplexity.Should().Be(400);
-        averaged.MaintainabilityIndex.Should().NotBeNull();
         averaged.MaintainabilityIndex!.Value.Should().BeGreaterThan(50);
 
-        var noMembers = Analyze("""
-            class C
-            {
-                public int Value;
-            }
-            """);
+        var noMembers = Analyze("class C { public int Value; }");
         noMembers.MemberCount.Should().Be(0);
         noMembers.MaintainabilityIndex.Should().BeNull();
 
-        // Clamping & boundaries
-        RoslynMetricsAnalyzer.MaintainabilityIndex(halsteadVolume: 5_000_000, cyclomaticComplexity: 900, linesOfCode: 4000)
-            .Should().Be(0);
-        var value = RoslynMetricsAnalyzer.MaintainabilityIndex(halsteadVolume: 0, cyclomaticComplexity: 0, linesOfCode: 0);
-        value.Should().Be(100);
-        double.IsFinite(value).Should().BeTrue();
-    }
+        RoslynMetricsAnalyzer.MaintainabilityIndex(halsteadVolume: 5_000_000, cyclomaticComplexity: 900, linesOfCode: 4000).Should().Be(0);
+        var zeroVal = RoslynMetricsAnalyzer.MaintainabilityIndex(halsteadVolume: 0, cyclomaticComplexity: 0, linesOfCode: 0);
+        zeroVal.Should().Be(100);
+        double.IsFinite(zeroVal).Should().BeTrue();
 
-    [Fact]
-    public void HandlesUnparseableFiles_AndRanksWorstMembers()
-    {
         var accumulator = new RoslynMetricsAccumulator();
         var act = () => RoslynMetricsAnalyzer.AnalyzeFile("Broken.cs", "class C { void M( { { {", accumulator);
         act.Should().NotThrow();
 
-        var body = string.Join("\n", Enumerable.Range(0, 60)
+        var body60 = string.Join("\n", Enumerable.Range(0, 60)
             .Select(i => $"    int M{i}(int a) {{ {string.Join(" ", Enumerable.Range(0, i).Select(j => $"if (a == {j}) a++;"))} return a; }}"));
-        var result = Analyze($"class C\n{{\n{body}\n}}");
+        var result = Analyze($"class C\n{{\n{body60}\n}}");
         var worst = result.WorstMembers();
         worst.Should().HaveCount(RoslynMetricsAnalyzer.WorstMemberLimit);
         worst.Should().BeInAscendingOrder(m => m.MaintainabilityIndex);
         worst[0].CyclomaticComplexity.Should().BeGreaterThan(result.CyclomaticComplexity / 60);
 
-        var accessor = Analyze("""
-            class C
-            {
-                public int Total
-                {
-                    get { if (true) return 1; return 0; }
-                }
-            }
-            """);
-        accessor.WorstMembers().Should().ContainSingle()
-            .Which.Member.Should().Be("Total (get)");
+        var accessor = Analyze("class C { public int Total { get { if (true) return 1; return 0; } } }");
+        accessor.WorstMembers().Should().ContainSingle().Which.Member.Should().Be("Total (get)");
     }
 }

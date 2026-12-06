@@ -109,8 +109,7 @@ namespace PoRepoLineTracker.Integration
         };
 
         // Set by ConfigureAppConfiguration, read by ConfigureServices
-        private bool _azuriteAvailable;
-        private string _azuriteConnectionString = "";
+        private TableServiceClient? _liveTableClient;
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -161,52 +160,23 @@ namespace PoRepoLineTracker.Integration
                     {"ApplicationInsights:ConnectionString", ""},
                 };
 
-                // Prefer the Testcontainers-managed Azurite (AzuriteFixture). If that is not
-                // available (Docker absent), fall back to probing a locally-running Azurite on
-                // the default table port via IPv4. Either way, no manual container cleanup.
-                _azuriteAvailable = false;
-                _azuriteConnectionString = "";
-                try
+                // Use real Azure Table Storage if explicitly configured for live tests; never an emulator.
+                _liveTableClient = TableStorageTestState.CreateClientOrNull();
+                if (_liveTableClient is not null)
                 {
-                    if (!string.IsNullOrEmpty(AzuriteState.ConnectionString))
+                    try
                     {
-                        _azuriteConnectionString = AzuriteState.ConnectionString!;
-                        _azuriteAvailable = true;
-                    }
-                    else
-                    {
-                        using (var tcp = new System.Net.Sockets.TcpClient())
-                        {
-                            var task = tcp.ConnectAsync("127.0.0.1", 10002);
-                            _azuriteAvailable = task.Wait(1500) && tcp.Connected;
-                        }
-                        if (_azuriteAvailable)
-                        {
-                            _azuriteConnectionString = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;";
-                        }
-                    }
-                    if (_azuriteAvailable)
-                    {
-                        var serviceClient = new Azure.Data.Tables.TableServiceClient(_azuriteConnectionString);
                         foreach (var tableName in TestTables)
                         {
-                            serviceClient.CreateTableIfNotExists(tableName);
-                            foreach (var entity in serviceClient.GetTableClient(tableName).Query<Azure.Data.Tables.TableEntity>())
-                                serviceClient.GetTableClient(tableName).DeleteEntity(entity.PartitionKey, entity.RowKey);
+                            _liveTableClient.CreateTableIfNotExists(tableName);
+                            foreach (var entity in _liveTableClient.GetTableClient(tableName).Query<Azure.Data.Tables.TableEntity>())
+                                _liveTableClient.GetTableClient(tableName).DeleteEntity(entity.PartitionKey, entity.RowKey);
                         }
                     }
-                }
-                catch { _azuriteAvailable = false; }
-
-                if (_azuriteAvailable)
-                {
-                    inMemorySettings["AzureTableStorage:ConnectionString"] = _azuriteConnectionString;
-                    inMemorySettings["ConnectionStrings:tables"] = _azuriteConnectionString;
-                }
-                else
-                {
-                    inMemorySettings["AzureTableStorage:ConnectionString"] = "UseDevelopmentStorage=true";
-                    inMemorySettings["ConnectionStrings:tables"] = "UseDevelopmentStorage=true";
+                    catch
+                    {
+                        _liveTableClient = null;
+                    }
                 }
 
                 config.AddInMemoryCollection(inMemorySettings);
@@ -266,37 +236,22 @@ namespace PoRepoLineTracker.Integration
                 // Replace services with mocks
                 services.AddScoped(provider => mockGitHubService);
 
-                if (_azuriteAvailable)
+                var tableServiceClientDescriptor = services.FirstOrDefault(d => d.ServiceType == typeof(TableServiceClient));
+                if (tableServiceClientDescriptor != null)
                 {
-                    // Azurite is running — replace the real TableServiceClient with one pointing to Azurite
-                    var tableServiceClientDescriptor = services.FirstOrDefault(d => d.ServiceType == typeof(TableServiceClient));
-                    if (tableServiceClientDescriptor != null)
-                    {
-                        services.Remove(tableServiceClientDescriptor);
-                    }
-                    try
-                    {
-                        var azuriteClient = new TableServiceClient(_azuriteConnectionString);
-                        services.AddSingleton(azuriteClient);
-                    }
-                    catch
-                    {
-                        // Azurite detected but connection failed — fall back to no-op
-                        _azuriteAvailable = false;
-                        services.AddSingleton(new TableServiceClient("AccountName=devstoreaccount1;AccountKey=dGVzdA==;DefaultEndpointsProtocol=https;BlobEndpoint=https://127.0.0.1:11000/devstoreaccount1;QueueEndpoint=https://127.0.0.1:11001/devstoreaccount1;TableEndpoint=https://127.0.0.1:11002/devstoreaccount1;"));
-                    }
+                    services.Remove(tableServiceClientDescriptor);
+                }
+
+                if (_liveTableClient is not null)
+                {
+                    services.AddSingleton(_liveTableClient);
                 }
                 else
                 {
-                    // No Azurite — use mocks to prevent connection attempts
-                    var tableServiceClientDescriptor = services.FirstOrDefault(d => d.ServiceType == typeof(TableServiceClient));
-                    if (tableServiceClientDescriptor != null)
-                    {
-                        services.Remove(tableServiceClientDescriptor);
-                    }
-                    services.AddSingleton(new TableServiceClient("AccountName=devstoreaccount1;AccountKey=dGVzdA==;DefaultEndpointsProtocol=https;BlobEndpoint=https://127.0.0.1:11000/devstoreaccount1;QueueEndpoint=https://127.0.0.1:11001/devstoreaccount1;TableEndpoint=https://127.0.0.1:11002/devstoreaccount1;"));
+                    // No live test Table Storage configured — use in-memory substitutes to prevent live calls
+                    services.AddSingleton(Substitute.For<TableServiceClient>());
 
-                    // Remove the health check that queries Table Storage (it would fail without Azurite). Checks are
+                    // Remove the health check that queries Table Storage when using substitutes. Checks are
                     // registrations on HealthCheckServiceOptions, not IHealthCheck services, so they are removed there.
                     services.Configure<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckServiceOptions>(options =>
                     {

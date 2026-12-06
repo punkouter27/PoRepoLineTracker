@@ -7,8 +7,8 @@
 # .NET 10 bakes the WASM environment in at publish time, so the client is published as "Test" (same trimming as the
 # deploy, but the dev-only test sign-in is allowed). The server runs as ASPNETCORE_ENVIRONMENT=Test on
 # https://localhost:7207 (UI tier, HTTPS because of upgrade-insecure-requests) and http://localhost:7208 (API tier).
-# Needs Docker (Azurite on :10002; started with `docker compose up -d azurite` and stopped again only if this script
-# started it) and Playwright browsers (`pwsh tests/PoRepoLineTracker.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
+# Needs real Azure Table Storage (configured via AzureTableStorage__ServiceUrl with DefaultAzureCredential, or
+# AzureTableStorage__ConnectionString) and Playwright browsers (`pwsh tests/PoRepoLineTracker.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
 param(
     [ValidateSet('All', 'E2EAPI', 'E2EUI')] [string] $Tier = 'All',
     [string] $PublishDir = (Join-Path ([IO.Path]::GetTempPath()) 'porepolinetracker-e2e-publish')
@@ -23,8 +23,9 @@ if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
 dotnet publish src/PoRepoLineTracker.Api -c Release -o $PublishDir -p:WasmApplicationEnvironmentName=Test
 if ($LASTEXITCODE) { throw 'publish failed' }
 
-$azuriteWasRunning = [bool](docker ps -q --filter 'name=^porepolinetracker-azurite$')
-if (-not $azuriteWasRunning) { docker compose up -d azurite; if ($LASTEXITCODE) { throw 'could not start Azurite' } }
+if (-not $env:AzureTableStorage__ServiceUrl -and -not $env:AzureTableStorage__ConnectionString) {
+    $env:AzureTableStorage__ServiceUrl = 'https://stporepolinetracker2.table.core.windows.net/'
+}
 
 $env:ASPNETCORE_ENVIRONMENT = 'Test'
 $env:ASPNETCORE_URLS = 'https://localhost:7207;http://localhost:7208'
@@ -54,7 +55,6 @@ try {
 }
 finally {
     if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-    if (-not $azuriteWasRunning) { docker compose stop azurite | Out-Null; docker compose rm -f azurite | Out-Null }
     Remove-Item Env:E2E_BASE_URL -ErrorAction SilentlyContinue
 }
 if ($failed) { Write-Error 'an end-to-end tier failed' ; exit 1 }

@@ -77,8 +77,8 @@ public class ApiEndpointTests
         (await _client.PostAsJsonAsync("/api/settings/digest/test", new DigestSettingsDto { WebhookUrl = "https://10.0.0.1/hook" }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        // The rest reads and writes the table; without Docker there is none (AzuriteFixture says so).
-        if (AzuriteState.ConnectionString is null) return;
+        // The rest reads and writes real Table Storage when TEST_AZURE_TABLE_STORAGE_* is configured.
+        if (TableStorageTestState.CreateClientOrNull() is null) return;
 
         // A public literal needs no DNS. The response, and every later read, carries only the mask.
         const string secret = "https://8.8.8.8/services/T000/B000/integrationSECRETabcd";

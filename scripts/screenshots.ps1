@@ -16,7 +16,7 @@
     4. Writes SCREENSHOTS/<yyMMdd>-<Feature>.html (self-contained; unchanged screens shown once, small) and
        SCREENSHOTS/<yyMMdd>-<Feature>.png (the most-changed screens side by side with the notes, kept under ~300 KB).
 
-    Needs Docker (its own Azurite container on 21050-21052, removed afterwards) and Playwright Chromium
+    Needs real Azure Table Storage (DefaultAzureCredential or AzureTableStorage__ServiceUrl) and Playwright Chromium
     (`pwsh tests/PoRepoLineTracker.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
 
 .PARAMETER Screens
@@ -74,16 +74,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $worktrees = [Collections.Generic.List[string]]::new()
 $playwright = $null; $browser = $null
 try {
-    # Its own Azurite on 21050-21052 (a fresh, empty store), so it never shares data with the test runners or a dev Azurite.
-    $container = "porepolinetracker-shots-azurite-$PID"
-    if (-not ($BeforeDir -and $AfterDir)) {
-        docker info *> $null
-        if ($LASTEXITCODE) { throw 'Docker is not running (Azurite needs it).' }
-        docker run -d --rm --name $container -p 21050:10000 -p 21051:10001 -p 21052:10002 `
-            mcr.microsoft.com/azure-storage/azurite:latest azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 `
-            --tableHost 0.0.0.0 --skipApiVersionCheck --loose | Out-Null
-        if ($LASTEXITCODE) { throw 'Azurite did not start' }
-    }
     $playwright = Await ([Microsoft.Playwright.Playwright]::CreateAsync())
     $browser = Await ($playwright.Chromium.LaunchAsync([Microsoft.Playwright.BrowserTypeLaunchOptions]@{ Headless = $true }))
 
@@ -104,8 +94,9 @@ try {
         $env:ASPNETCORE_ENVIRONMENT = 'Test'
         $env:ASPNETCORE_URLS = $baseUrl
         $env:KeyVault__Uri = ''
-        # Azurite's public, well-known development account key (not a secret).
-        $env:AzureTableStorage__ConnectionString = 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:21050/devstoreaccount1;QueueEndpoint=http://127.0.0.1:21051/devstoreaccount1;TableEndpoint=http://127.0.0.1:21052/devstoreaccount1;'
+        if (-not $env:AzureTableStorage__ServiceUrl -and -not $env:AzureTableStorage__ConnectionString) {
+            $env:AzureTableStorage__ServiceUrl = 'https://stporepolinetracker2.table.core.windows.net/'
+        }
         $app = Start-Process dotnet -ArgumentList 'PoRepoLineTracker.Api.dll' -WorkingDirectory $pub -PassThru -NoNewWindow `
             -RedirectStandardOutput (Join-Path $work "$side-app.log") -RedirectStandardError (Join-Path $work "$side-app.err.log")
         $shots = Join-Path $work "shots-$side"
@@ -155,7 +146,7 @@ try {
         }
         finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-            Remove-Item Env:KeyVault__Uri, Env:AzureTableStorage__ConnectionString, Env:ASPNETCORE_URLS, Env:ASPNETCORE_ENVIRONMENT -ErrorAction SilentlyContinue
+            Remove-Item Env:KeyVault__Uri, Env:ASPNETCORE_URLS, Env:ASPNETCORE_ENVIRONMENT -ErrorAction SilentlyContinue
         }
         return $shots
     }
@@ -295,6 +286,5 @@ finally {
     if ($browser) { Await ($browser.CloseAsync()) | Out-Null }
     if ($playwright) { $playwright.Dispose() }
     foreach ($w in $worktrees) { git -C $root worktree remove --force $w 2>&1 | Out-Null }
-    docker rm -f $container *> $null
     if (-not $KeepWork) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
 }

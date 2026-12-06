@@ -23,10 +23,10 @@ public class CountingRulesStorageTests
     [Fact]
     public async Task ImportMark_SurvivesReanalysis_AndCanBeCleared()
     {
-        // Without Docker the tier runs on substitutes (AzuriteFixture prints why).
-        if (AzuriteState.ConnectionString is not { } connectionString) return;
+        // Requires live real Azure Table Storage via TEST_AZURE_TABLE_STORAGE_*; skipped when unset.
+        if (TableStorageTestState.CreateClientOrNull() is not { } tables) return;
 
-        var sut = new RepositoryDataService(new TableServiceClient(connectionString),
+        var sut = new RepositoryDataService(tables,
             Tables(Guid.NewGuid().ToString("N")[..12]), NullLogger<RepositoryDataService>.Instance);
         var repositoryId = RepositoryId.New();
         var sha = new string('a', 40);
@@ -61,9 +61,8 @@ public class CountingRulesStorageTests
     [Fact]
     public async Task UpgradeDefaults_AppliesPendingStepsOnce_OnTopOfTheUsersChoices()
     {
-        if (AzuriteState.ConnectionString is not { } connectionString) return;
+        if (TableStorageTestState.CreateClientOrNull() is not { } tables) return;
 
-        var tables = new TableServiceClient(connectionString);
         var configuration = Tables(Guid.NewGuid().ToString("N")[..12]);
         var sut = new UserPreferencesService(tables, configuration, NullLogger<UserPreferencesService>.Instance);
         IReadOnlyList<DefaultsStep> steps =

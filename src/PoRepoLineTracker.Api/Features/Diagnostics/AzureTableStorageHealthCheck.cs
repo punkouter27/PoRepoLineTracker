@@ -40,7 +40,7 @@ public class AzureTableStorageHealthCheck : IHealthCheck
         {
             // A TableNotFound response proves storage is reachable — the service answered. App
             // tables are created lazily on first write, so a missing table on a fresh/empty
-            // store (e.g. first run against a clean Azurite) is not an outage.
+            // store is not an outage.
             return HealthCheckResult.Healthy(
                 $"Azure Table Storage is reachable; table '{_healthCheckTableName}' will be created on first write");
         }

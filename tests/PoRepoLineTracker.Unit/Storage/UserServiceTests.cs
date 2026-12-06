@@ -29,7 +29,7 @@ public sealed class UserServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["GitHub:PAT"] = "ghp_server_pat" })
             .Build();
         var sut = new UserService(
-            new TableServiceClient("UseDevelopmentStorage=true"), configuration, environment,
+            Substitute.For<TableServiceClient>(), configuration, environment,
             Substitute.For<IDataProtectionProvider>(), Substitute.For<ILogger<UserService>>());
 
         // UserId.Empty is a user-less legacy row: nothing to look up, so no storage is touched.

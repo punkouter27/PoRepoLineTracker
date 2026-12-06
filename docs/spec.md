@@ -33,8 +33,8 @@ Secondary: counted file types (`/api/settings/user-preferences`), appearance & e
 - **Key packages:** Azure.Data.Tables, Azure.Identity, Key Vault configuration, OpenTelemetry + Azure Monitor, Serilog, HybridCache, AspNet.Security.OAuth.GitHub, Microsoft.CodeAnalysis.CSharp (syntax only, for code health), Scalar (Dev OpenAPI UI), MinVer.
 - **Compiler guards:** `Directory.Build.props` sets `TreatWarningsAsErrors` and `Nullable`. A new NuGet advisory (`NU1903`) fails the build; fix it by bumping the version, never by suppressing.
 - **Versioning:** MinVer from `v*` tags for assemblies; the `vYYMMDD` label in the client's corner (`.po-version`) is the UTC build date (`AssemblyMetadata` `BuildVersion`, the only version key, set for every project in `Directory.Build.props`, so `/api/diag` and `/health/live` agree).
-- **Tests:** xunit + NSubstitute + FluentAssertions (+ Xunit.SkippableFact, Playwright, Testcontainers.Azurite). No other assertion or mocking library.
-- **Local dependencies:** `docker compose up -d` starts Azurite and Jaeger (UI 16686, OTLP 4317/4318). Without Docker, npm `azurite` works; the Integration tier falls back to it.
+- **Tests:** xunit + NSubstitute + FluentAssertions (+ Xunit.SkippableFact, Playwright). No other assertion or mocking library.
+- **Local dependencies:** Real Azure Table Storage (`az login` + `DefaultAzureCredential`). `docker compose up -d` starts Jaeger (UI 16686, OTLP 4317/4318).
 
 ## 4. Commands
 
@@ -43,7 +43,7 @@ dotnet build PoRepoLineTracker.slnx
 dotnet run --project src/PoRepoLineTracker.Api --launch-profile https    # https://localhost:5001
 
 dotnet test tests/PoRepoLineTracker.Unit           # CI runs it
-dotnet test tests/PoRepoLineTracker.Integration    # CI runs it; Testcontainers Azurite (or npm azurite)
+dotnet test tests/PoRepoLineTracker.Integration    # CI runs it; in-memory substitutes or real Azure Table Storage
 dotnet test tests/PoRepoLineTracker.E2EAPI         # needs the app running
 dotnet test tests/PoRepoLineTracker.E2EUI          # needs the app running + `playwright.ps1 install` once
 ```
@@ -97,8 +97,8 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 
 ## 7. Testing
 
-- **Tier sizes (2026-11-30):** 267 Unit, 44 Integration, 25 E2EAPI, 27 E2EUI. Keep them small: merge before adding.
-- **CI gate:** Unit and Integration (Testcontainers Azurite on the runner's Docker). E2E runs locally against a running app. Composition-root changes (`Program.cs`, `AddInfrastructure`, `AddAuth`, middleware order, endpoint metadata) only fail in Integration.
+- **Tier sizes:** Unit ≤ 100, Integration ≤ 50, E2E API ≤ 25, E2E UI ≤ 25. Keep them small: merge/parametrize before adding.
+- **CI gate:** Unit and Integration. E2E runs locally against a running app. Composition-root changes (`Program.cs`, `AddInfrastructure`, `AddAuth`, middleware order, endpoint metadata) only fail in Integration.
 - **Dev/test auth:** `X-Fake-User` (a GUID verbatim; any other string hashes to a stable GUID). Writes also need the antiforgery pair (`api-tests.http`). Registering `FakeAuthHandler` in Production crashes at startup.
 - **Chart data:** `POST /api/dev/seed/repository` (Development only, idempotent). Without it E2EUI chart tests skip.
 - **Git tests** build a real repository with the git CLI; nothing substituted can exercise object identity.
