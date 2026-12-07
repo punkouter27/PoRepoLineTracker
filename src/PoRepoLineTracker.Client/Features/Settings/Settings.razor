@@ -92,7 +92,6 @@
                         </RadzenStack>
                     </RadzenStack>
                 </RadzenCard>
-                <DigestCard />
             </RadzenStack>
         </div>
 
@@ -162,19 +161,6 @@
                         </Columns>
                     </RadzenDataGrid>
                     </div>
-
-                    @* Changes what a "line" is, so like the extensions it only applies to analyses run after saving. *@
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Start" Gap="0.5rem">
-                        <RadzenSwitch @bind-Value="countBraceOnlyLines" Change="@((bool _) => CheckForChanges())"
-                                      InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Count brace-only lines as code" })" />
-                        <RadzenStack Gap="0.1rem">
-                            <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">Count brace-only lines as code</RadzenText>
-                            <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0 rz-color-base-600">
-                                Lines holding only <code>{</code>, <code>}</code> or <code>});</code> are about one line in six of C# and C++, and Python has none.
-                                Switch off to compare languages like for like. Saving re-analyzes your repositories.
-                            </RadzenText>
-                        </RadzenStack>
-                    </RadzenStack>
                 </RadzenStack>
             </RadzenCard>
         </div>
@@ -194,7 +180,6 @@
     // Set by Reset to Defaults when the user has stored ignore patterns. There is no editor for
     // them any more, so Reset is the only way left to clear patterns the user can no longer see.
     private bool clearGlobs;
-    private bool countBraceOnlyLines = true;
     private static readonly UserPreferencesValidator PreferencesValidator = new();
     private static readonly Dictionary<string, string[]> categoryMap = new()
     {
@@ -243,7 +228,6 @@
             var extensions = preferences?.FileExtensions?.ToList() ?? [];
             extensionItems = extensions.Select(ext => new ExtensionItem { Extension = ext, Category = GetCategory(ext) }).ToList();
             originalExtensionItems = extensionItems.Select(e => new ExtensionItem { Extension = e.Extension, Category = e.Category }).ToList();
-            countBraceOnlyLines = preferences?.CountBraceOnlyLines ?? true;
             hasChanges = false;
         }
         catch (Exception ex)
@@ -378,7 +362,6 @@
     {
         extensionItems = UserPreferences.DefaultFileExtensions.Select(ext => new ExtensionItem { Extension = ext, Category = GetCategory(ext) }).ToList();
         clearGlobs = preferences?.CustomIgnoreGlobs is { Count: > 0 };
-        countBraceOnlyLines = true;
         CheckForChanges();
         NotificationService.Notify(new NotificationMessage { Severity = NotificationSeverity.Info, Summary = "Reset", Detail = clearGlobs ? "Preferences and saved ignore patterns reset. Save to apply." : "Preferences reset. Save to apply.", Duration = 3000 });
     }
@@ -388,8 +371,7 @@
         if (originalExtensionItems == null || extensionItems == null) { hasChanges = false; return; }
         var currentSet = extensionItems.Select(e => e.Extension.ToLowerInvariant()).OrderBy(x => x).ToList();
         var originalSet = originalExtensionItems.Select(e => e.Extension.ToLowerInvariant()).OrderBy(x => x).ToList();
-        hasChanges = !currentSet.SequenceEqual(originalSet) || clearGlobs
-                     || countBraceOnlyLines != (preferences?.CountBraceOnlyLines ?? true);
+        hasChanges = !currentSet.SequenceEqual(originalSet) || clearGlobs;
     }
 
     private async Task SavePreferences()
@@ -408,7 +390,6 @@
                 // to Defaults asked to clear them: saving replaces the whole row, so dropping them
                 // anywhere else would silently delete patterns the user can no longer see.
                 CustomIgnoreGlobs = clearGlobs ? [] : preferences?.CustomIgnoreGlobs ?? [],
-                CountBraceOnlyLines = countBraceOnlyLines,
                 LastUpdated = DateTime.UtcNow
             };
 

@@ -64,54 +64,44 @@ public class ApiEndpointTests
         persistedPreferences!.FileExtensions.Should().BeEquivalentTo(ExpectedUpdatedExtensions);
     }
 
+    // ─── Repositories (Authenticated) ───────────────────────────────────
+
     [Fact]
-    public async Task DigestSettings_RefuseUnsafeUrls_AndNeverReturnTheSavedOne()
+    public async Task UploadZip_RefusesNonZips_AndImportsPlainSourceAsAnUploadedRepository()
     {
-        // Private, metadata and plain-http targets are refused on save and on "Send test now".
-        foreach (var url in new[] { "https://169.254.169.254/latest", "https://127.0.0.1/hook", "http://hooks.slack.com/x" })
-        {
-            (await _client.PutAsJsonAsync("/api/settings/digest", new DigestSettingsDto { Enabled = true, WebhookUrl = url }))
-                .StatusCode.Should().Be(HttpStatusCode.BadRequest, url);
-        }
-        (await _client.PostAsJsonAsync("/api/settings/digest/test", new DigestSettingsDto { WebhookUrl = "https://10.0.0.1/hook" }))
-            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        static MultipartFormDataContent Form(byte[] bytes, string fileName) =>
+            new() { { new ByteArrayContent(bytes), "file", fileName } };
+
+        var notZip = await _client.PostAsync("/api/repositories/upload", Form("hello"u8.ToArray(), "notes.txt"));
+        notZip.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await notZip.Content.ReadFromJsonAsync<ErrorResponse>())!.Code.Should().Be("upload_refused");
 
         // The rest reads and writes real Table Storage when TEST_AZURE_TABLE_STORAGE_* is configured.
         if (TableStorageTestState.CreateClientOrNull() is null) return;
 
-        // A public literal needs no DNS. The response, and every later read, carries only the mask.
-        const string secret = "https://8.8.8.8/services/T000/B000/integrationSECRETabcd";
-        var save = await _client.PutAsJsonAsync("/api/settings/digest", new DigestSettingsDto { Enabled = true, Day = DayOfWeek.Friday, WebhookUrl = secret });
-        save.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await save.Content.ReadAsStringAsync()).Should().NotContain("SECRET");
+        var garbage = await _client.PostAsync("/api/repositories/upload", Form("not a zip"u8.ToArray(), "broken.zip"));
+        garbage.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        // Saving the day alone keeps the stored URL.
-        (await _client.PutAsJsonAsync("/api/settings/digest", new DigestSettingsDto { Enabled = true, Day = DayOfWeek.Monday }))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await _client.GetStringAsync("/api/settings/digest");
-        body.Should().NotContain("SECRET");
-        var read = JsonSerializer.Deserialize<DigestSettingsDto>(body, JsonSerializerOptions.Web)!;
-        read.Enabled.Should().BeTrue();
-        read.Day.Should().Be(DayOfWeek.Monday);
-        read.MaskedWebhookUrl.Should().Be("https://8.8.8.8/…abcd");
-        read.WebhookUrl.Should().BeNull();
-
-        // The sweep's side of the row: its enabled-rows query finds it, and stamping an attempt
-        // merges into it without disturbing what the user saved.
-        using (var scope = _factory.Services.CreateScope())
+        using var zipBytes = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(zipBytes, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
         {
-            var store = scope.ServiceProvider.GetRequiredService<DigestSettingsStore>();
-            var row = (await store.GetEnabledAsync(CancellationToken.None)).Single(r => r.MaskedWebhookUrl == read.MaskedWebhookUrl);
-            store.ReadWebhookUrl(row).Should().Be(secret);
-            await store.RecordAttemptAsync(row.GetUserId(), DateTime.UtcNow, error: null);
+            using var writer = new StreamWriter(archive.CreateEntry("integration-upload-main/src/a.cs").Open());
+            writer.WriteLine("class A {}");
         }
-        var stamped = JsonSerializer.Deserialize<DigestSettingsDto>(await _client.GetStringAsync("/api/settings/digest"), JsonSerializerOptions.Web)!;
-        stamped.LastSentUtc.Should().NotBeNull();
-        stamped.LastError.Should().BeNull();
-        stamped.Day.Should().Be(DayOfWeek.Monday);
+
+        var created = await _client.PostAsync("/api/repositories/upload", Form(zipBytes.ToArray(), "integration-upload-main.zip"));
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var result = (await created.Content.ReadFromJsonAsync<UploadRepositoryResult>())!;
+        result.HasHistory.Should().BeFalse();
+        result.Repository.Owner.Should().Be(GitHubRepository.UploadOwner);
+        result.Repository.Name.Should().Be("integration-upload");
+
+        // Removed again through the ordinary delete, which also clears the files on disk. A 409
+        // only means its first analysis is still running; the row is then left for the next run.
+        var deleted = await _client.DeleteAsync($"/api/repositories/{result.Repository.Id}");
+        deleted.StatusCode.Should().BeOneOf(HttpStatusCode.NoContent, HttpStatusCode.Conflict);
     }
 
-    // ─── Repositories (Authenticated) ───────────────────────────────────
 
     [Fact]
     public async Task GetAllRepositories_Authenticated_Returns_200_With_An_Array()

@@ -300,6 +300,43 @@ public partial class GitClient
         return output;
     }
 
+    /// <summary>
+    /// Fails unless HEAD names a commit: the check an uploaded <c>.git</c> folder must pass before
+    /// it replaces anything. Read-only.
+    /// </summary>
+    public void VerifyHead(string repositoryPath) =>
+        RunGitProcess("rev-parse HEAD", ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], repositoryPath);
+
+    /// <summary>Creates an empty repository (branch <c>main</c>) at <paramref name="path"/>.</summary>
+    public void Init(string path) =>
+        RunGitProcess("init", ["init", "--quiet", "--initial-branch=main", "--", path], workingDirectory: null);
+
+    /// <summary>
+    /// Records <paramref name="workTree"/> as one new commit on top of HEAD of the repository at
+    /// <paramref name="gitDir"/>: files added, changed and removed since the last snapshot. The
+    /// tree is read from where it was extracted, so nothing is copied into the repository's own
+    /// directory. Hooks, signing and line-ending conversion are off: the commit is the upload,
+    /// byte for byte.
+    /// </summary>
+    public void CommitSnapshot(string gitDir, string workTree, string authorName, string authorEmail,
+        DateTimeOffset date, string message)
+    {
+        string[] common =
+        [
+            "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "commit.gpgsign=false",
+            "-c", "core.hooksPath=" + (OperatingSystem.IsWindows() ? "NUL" : "/dev/null"),
+            "-c", $"user.name={authorName}", "-c", $"user.email={authorEmail}",
+            "--git-dir", gitDir, "--work-tree", workTree,
+        ];
+        // Git's internal date format: seconds since the epoch and an offset, read without guessing.
+        var gitDate = $"{date.ToUnixTimeSeconds()} +0000";
+        var env = new Dictionary<string, string> { ["GIT_AUTHOR_DATE"] = gitDate, ["GIT_COMMITTER_DATE"] = gitDate };
+
+        RunGitProcess("add (snapshot)", [.. common, "add", "--all", "."], workTree, out _, environment: env);
+        RunGitProcess("commit (snapshot)", [.. common, "commit", "--quiet", "--no-verify", "--allow-empty", "-m", message],
+            workTree, out _, environment: env);
+    }
+
     /// <summary>The 7-character abbreviated SHA every report shows (or the whole value if shorter).</summary>
     internal static string ShortSha(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
@@ -335,7 +372,7 @@ public partial class GitClient
         => RunGitProcess(operationLabel, arguments, workingDirectory, out _);
 
     private void RunGitProcess(string operationLabel, string[] arguments, string? workingDirectory,
-        out string output, string? stdin = null)
+        out string output, string? stdin = null, IReadOnlyDictionary<string, string>? environment = null)
     {
         _logger.LogDebug("Running git {Operation} (args: {ArgCount})", operationLabel, arguments.Length);
 
@@ -370,6 +407,11 @@ public partial class GitClient
 
         // Prevent git from hanging waiting for a terminal credential prompt
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        if (environment is not null)
+        {
+            foreach (var (name, value) in environment)
+                psi.Environment[name] = value;
+        }
 
         Process process;
         try

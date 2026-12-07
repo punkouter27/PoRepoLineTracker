@@ -35,6 +35,32 @@ public class AnalyzeRepositoryCommitsCommandHandlerTests
     };
 
     [Fact]
+    public async Task Handle_reads_an_upload_in_place_and_never_goes_to_github()
+    {
+        var gitHub = Substitute.For<IGitHubService>();
+        var sut = new AnalyzeRepositoryCommitsCommandHandler(gitHub, _dataService, _userService, _prefsService, _progressService, _logger);
+        gitHub.ResolveRepositoryPath(Arg.Any<string>()).Returns(c => "/clones/" + c.Arg<string>());
+        gitHub.GetCommitStatsAsync(Arg.Any<string>(), Arg.Any<DateTime?>(), Arg.Any<IEnumerable<string>?>(), Arg.Any<Action<int, int>?>()).Returns(Enumerable.Empty<CommitStatsDto>());
+
+        var presentId = RepositoryId.New();
+        _dataService.GetRepositoryByIdAsync(presentId).Returns(new GitHubRepository { Id = presentId, Owner = GitHubRepository.UploadOwner, Name = "My app" });
+        gitHub.IsRepositoryValidAsync($"/clones/repo_{presentId}").Returns(true);
+        await sut.Handle(new AnalyzeRepositoryCommitsCommand(presentId), CancellationToken.None);
+        await gitHub.Received(1).GetCommitStatsAsync($"/clones/repo_{presentId}", Arg.Any<DateTime?>(), Arg.Any<IEnumerable<string>?>(), Arg.Any<Action<int, int>?>());
+
+        // Files lost from disk: only the user has the zip, so the error says to upload it again.
+        var goneId = RepositoryId.New();
+        var gone = new GitHubRepository { Id = goneId, Owner = GitHubRepository.UploadOwner, Name = "gone" };
+        _dataService.GetRepositoryByIdAsync(goneId).Returns(gone);
+        await sut.Invoking(s => s.Handle(new AnalyzeRepositoryCommitsCommand(goneId), CancellationToken.None)).Should().ThrowAsync<InvalidOperationException>();
+        gone.LastAnalysisError.Should().Contain("Upload the zip again");
+
+        await gitHub.DidNotReceive().CloneRepositoryAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>());
+        await gitHub.DidNotReceive().PullRepositoryAsync(Arg.Any<string>(), Arg.Any<string?>());
+        await _userService.DidNotReceive().ResolveGitHubTokenAsync(Arg.Any<UserId>());
+    }
+
+    [Fact]
     public async Task Handle_clones_pulls_retries_network_failures_and_refuses_hostile_or_auth_retry()
     {
         var notFoundId = RepositoryId.New();

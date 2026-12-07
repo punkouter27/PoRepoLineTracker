@@ -13,13 +13,14 @@ One deployable: the ASP.NET Core API hosts the Blazor WebAssembly client, keeps 
 ## 2. User journeys
 
 1. **Sign in.** `/auth/login` → GitHub OAuth → application cookie. Dev/Test tools send `X-Fake-User`; in a Development browser, `/auth/login?dev=true` (or no OAuth app configured) signs in a fixed "DevUser".
-2. **Import.** The Add dialog is a one-click import: it lists the user's GitHub repositories, skips forks and archived ones, and posts the rest to `POST /api/repositories/bulk` (the only write path; at most 200 per request, so the client sends chunks). New repositories are queued for analysis. Already-tracked ones without a webhook get an incremental run, which also connects their hook.
+2. **Import.** The Add dialog is a one-click import: it lists the user's GitHub repositories, skips forks and archived ones, and posts the rest to `POST /api/repositories/bulk` (the GitHub write path; at most 200 per request, so the client sends chunks). New repositories are queued for analysis. Already-tracked ones without a webhook get an incremental run, which also connects their hook.
+   **Upload a zip** (Repositories page) adds code that is not on GitHub through `POST /api/repositories/upload` (§10 "Zip uploads").
 3. **Watch analysis.** Progress frames go over SignalR (`/hubs/analysis`); a fallback poll synthesises the same frames when the hub is unreachable. The UI shows live tallies, never a percentage alone.
 4. **Stay current.** After a successful analysis the app registers a GitHub push webhook on the repository. A push to the default branch queues an incremental run. Rows with a hook show a green bolt in the grid (§10 "Webhooks").
 5. **Read the portfolio.** `/repositories` lists every repository with totals and 30-day movement. `/repositories/{id}` shows line history above four tabs (`?tab=`): activity, code (health, trend, file types), hotspots, explore (file city, change coupling, similar repositories). Only the open tab renders and calls the API.
 6. **Insights.** One page, one picker: `/insights` opens on "All time"; the picker also offers each year (`/insights/{year}`) and "Code health" (`/insights/health`, every repository ranked by maintainability). 
 7. **Share.** Anonymous badges (`/badge/{id}/lines.svg`, `/badge/{id}/health.svg`) and a share page (`/share/{id}`) for repositories made public. The Share tab was removed from the UI (owner, 2026-11-05); the endpoints stay so badges already in READMEs keep working, and opting in is now API-only (`PUT /api/repositories/{id}/visibility`).
-8. **Own your data.** Settings exports the portfolio (JSON/CSV, `GET /api/repositories/export`) and deletes the account (`DELETE /api/account`).
+8. **Own your data.** The Repositories page exports the portfolio (JSON/CSV, `GET /api/repositories/export`); Settings deletes the account (`DELETE /api/account`).
 9. **Survive a network drop.** The PWA shell is cached; `OfflineIndicator` shows when the connection is gone. Read-only offline.
 
 Secondary: counted file types (`/api/settings/user-preferences`), appearance & effects switches (Settings), system status (`/diag` only, title "System status"; works signed-out, data from the anonymous `GET /api/diag` (`DiagReportDto`/`DiagCheckDto`, the Po /diag contract), which carries statuses, fixed text, latencies and at most an exception type — never secrets, URIs or messages; not in the sidebar), a header Settings link (upper-right, beside the sidebar entry, 2026-11-17), PWA install, single-repository re-analyse.
@@ -61,7 +62,7 @@ src/
                                   SourceLineCounter, CommentSyntax, CodeMetricsAnalyzer, CodeHealthScoring
     Auth/                         GitHub OAuth, FakeAuthHandler (Dev/Test only), RepositoryOwnership
     Features/<Slice>/             vertical slices: Antiforgery, Auth, CodeHealth, Contributors, Dev,
-                                  Diagnostics, GitHub, Insights, PullRequests, Repositories, Settings, Similarity
+                                  Diagnostics, GitHub, Insights, Repositories, Settings, Similarity
     Hubs/                         SignalR analysis hub (outside /api by design)
     Middleware/                   ApiNotFound, Antiforgery, ProductionAuthEnforcement, SecurityHeaders,
                                   ExceptionHandling, LogEnrichment
@@ -113,7 +114,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - **Cookies:** HTTPS-only outside Development; the `__Host-` antiforgery cookie is keyed on `Security:RequireSecureCookies`, not the environment name.
 - **Validation at trust boundaries:** owner/name restricted to GitHub's character set (`Shared/Models/RepositoryValidators.cs`); every submitting form (Add extension, extension row edit, Save preferences, Delete-account confirmation, bulk add) validates with a FluentValidation validator in `Shared/Models/RepositoryValidators.cs`, shown inline through `Client/Features/Shared/FluentValidationValidator.cs`, with the submit disabled while it runs; `PUT /api/settings/user-preferences` and `POST /api/repositories/bulk` return `ValidationProblem` from the same validators (2026-11-17); the clone URL is always built server-side (`GitHubRepository.CloneUrlFor`), never accepted from a caller, because the user's token is embedded in it. `returnUrl` on `/auth/login` must be local. Ownership and authorization are checked before storage.
 - **Anonymous surface** is exactly: antiforgery token, `/api/diag`, `/auth/*`, `/health`, `/health/live`, `/badge/*`, `/share/*`, the webhook receiver and the SPA fallback. `AuthorizationFallbackTests` pins the list.
-- **Rate limits:** 30/min per user on bulk-add, re-analyse (one and all) and the digest's "Send test now"; 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
+- **Rate limits:** 30/min per user on bulk-add, zip upload, re-analyse (one and all); 60/min per address on `/health`; 120/min per address on badges, share pages and webhooks.
 - **Tokens:** GitHub tokens are encrypted at rest (`IDataProtector`). The server PAT (`GitHub:PAT`) is used only in Development and Test.
 - **Trim-safe JSON:** every wire type has a `[JsonSerializable]` entry; the reflection resolver is unreachable from the client.
 - **Single sources of truth:** repository size (`RepositoryTotals`), streaks (`CommitStreaks`), failure classification (`AnalysisFailure`), progress frames (`AnalysisProgressDto`), routes (`AppRoutes`), ownership (`RepositoryOwnership`).
@@ -139,12 +140,14 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 
 1. Microsoft/Entra sign-in (no GitHub credential, so no repository access).
 2. Commit tagging; SmartAlerts; Failed Operations; an AI model selector.
-3. Single-add `POST /api/repositories` (`/bulk` is the only write path, because it dedupes).
+3. Single-add `POST /api/repositories` (`/bulk` is the only GitHub write path, because it dedupes; `/upload` is the zip path).
 4. AI/ML analytics: sentiment, AI-share detection, ML over commits.
 5. Multi-tenant or organisation portfolios (one user's repositories only).
 6. Automatic pruning of stored history (retention is forever, manual purge).
 7. Re-weighting code health. The six line-oriented factors and their weights are frozen; a change must be a new, additive factor, or stored scores become incomparable.
-8. A "since your last visit" digest (removed 2026-11-04; Insights covers it).
+8. A "since your last visit" digest (removed 2026-11-04; Insights covers it), and the weekly webhook digest (removed 2026-12-07).
+9. Pull-request metrics (removed 2026-12-07).
+10. A brace-only-lines switch (removed 2026-12-07). Brace-only lines always count as code, as cloc and tokei count them.
 
 ## 10. Load-bearing behaviour and edge cases
 
@@ -168,7 +171,7 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - `AnalysisQueue` is the only way an analysis runs: a channel with two workers per process (`ponytail:` names the ceiling).
 - A re-analysis (full, or incremental from a webhook) stamps `AnalysisQueuedUtc` on the row before it is queued; the worker clears it after the job, from a fresh read. The startup sweep re-queues rows never attempted or still stamped. A job cancelled by shutdown keeps its stamp.
 - Re-analyse, delete, remove-all, account delete and visibility changes answer 409 while a job is queued or running.
-- Saving changed counting settings (file types, brace-only lines) in Settings calls `POST /api/repositories/reanalyze-all`, which queues every repository of the caller that is not already queued or running and answers 202 with `{ queued }`. One request, so the per-user rate limit is never in the way.
+- Saving changed counted file types in Settings calls `POST /api/repositories/reanalyze-all`, which queues every repository of the caller that is not already queued or running and answers 202 with `{ queued }`. One request, so the per-user rate limit is never in the way.
 - Clone/fetch retries twice (15 s, 60 s) on transient failures; auth failures fail at once and show "Sign-in needed". Classification is `Shared/Domain/AnalysisFailure`.
 - A full re-analysis clears stored commits only after the clone/fetch succeeds. `LastAnalysisAttemptUtc` / `LastAnalysisError` record the last run, so an empty or unreachable repository is not re-cloned on every restart.
 - Clones are `--no-checkout` and fetches move the branch ref with `update-ref`: a working tree would hit Windows' MAX_PATH and is never read. The token is never left in `.git/config`.
@@ -186,12 +189,12 @@ Files that look deletable but are not: `src/PoRepoLineTracker.Api/startup.sh` (A
 - Language drift is measured in share, not lines: a type's share can grow while it shrinks.
 - Contributor share is weighted by lines added, not averaged per commit.
 
-**Weekly digest** (Settings → Weekly digest; `Features/Insights/WeeklyDigest*.cs`, `DigestEndpoints`, `WebhookUrlGuard`)
-- `GET`/`PUT /api/settings/digest`, `POST /api/settings/digest/test`. Stored as a `DIGEST`-partition row in the preferences table (not a new table; its own row so a preferences save, which replaces that row, cannot wipe it). Account delete removes it with the preferences.
-- The webhook URL is a secret: encrypted at rest (Data Protection, like the GitHub token), accepted on writes, never returned (reads carry `https://host/…last4`), never logged (masked; the named client's request loggers are removed and the send runs under `SuppressInstrumentationScope`, so no span records `url.full`). An empty URL on a PUT keeps the stored one.
-- SSRF guard: https only, no userinfo, every resolved address must be public (no loopback, RFC 1918, CGNAT, link-local/metadata, Azure wire server, multicast/reserved, IPv6 ULA/link-local, or IPv4 embedded in mapped/NAT64/6to4/Teredo forms). Checked on save and test (400 with the reason), and again in the client's `ConnectCallback`, which dials exactly the addresses it checked (DNS rebinding); no redirects, no proxy. Standard resilience pipeline per authority: 5 s attempt, 20 s total, 2 retries.
-- Content: `GetPortfolioInsightsQuery(userId, RecentDays: 7)` (lines added, commits, top 3 movers), repositories with `LastAnalysisError` (classified by `AnalysisFailure`, raw stderr never sent), and code-health changes from the memo only (no tree walks; a repository nobody scored is left out). Slack-compatible `text` + `blocks`; a `discord.com/api/webhooks/` URL gets `content` with `allowed_mentions.parse = []`.
-- Schedule: `WeeklyDigestService` sweeps 2 minutes after start, then hourly. Due when switched on and not attempted since 00:00 UTC of the latest chosen day, so a day missed while the F1 host slept is caught up at the next wake that week. One attempt per week; a failure is stored and shown on the card. "Send test now" does not count as the week's send.
+**Zip uploads** (`Features/Repositories/UploadEndpoints.cs`, `Analysis/ZipRepositoryImporter.cs`)
+- `POST /api/repositories/upload`: multipart, one `.zip` in `file`, at most 500 MB compressed, 2 GB and 250,000 entries expanded; `?name=` overrides the name taken from the file name (a GitHub "-main"/"-master" suffix is dropped; reduced to GitHub's character set). 201 new, 200 updated, 400 `upload_refused` with a reason, 409 while that repository's analysis is running. The client sends it with RadzenUpload (browser XHR with the `X-CSRF-TOKEN` header), not through `HttpClient`, so the file streams with progress instead of being copied into WebAssembly memory.
+- An upload's `Owner` is `zip_upload` (`GitHubRepository.UploadOwner`; GitHub logins cannot contain `_`, so it cannot collide and doubles as the marker, `IsUpload`). It lives in the ordinary `repo_{id}` clone directory, so analysis, delete and every reader work unchanged. Analysis never clones, pulls or resolves a token for it; webhooks, similarity's README fetch and GitHub links are skipped.
+- A zip with a `.git` folder (at its root or under one wrapper folder) imports that history; only the object store is kept. A zip without one becomes one snapshot commit dated by its newest file (never in the future, never before the previous snapshot). The same name again replaces a history import, or adds the next snapshot to a snapshot import; either way a full re-analysis is queued.
+- Untrusted input: entries are extracted by hand, each path checked to stay in the staging folder and the bytes counted as written. An uploaded `.git` gets a fresh `config` (only the sha256/reftable extensions kept) and loses `hooks/`, alternates, `commondir`, `worktrees/`, `modules/` and its index, and must have a readable `HEAD` before it replaces anything. A snapshot drops every nested `.git` before `git add`, and commits with hooks, signing and CRLF conversion off.
+- The files exist only on the server's clone share: if that is lost, analysis fails with "Upload the zip again".
 
 **Hotspots**
 - `GET /api/repositories/{id}/hotspots/{days}` (1–3650): change counts from `git log --numstat --no-renames`, sizes and complexity from the same walk Code Health uses. Ranked by commits × code lines, top 10, cached an hour per (repository, days, newest SHA). No clone → `HasClone: false`.

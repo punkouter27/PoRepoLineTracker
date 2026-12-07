@@ -5,7 +5,7 @@ namespace PoRepoLineTracker.Api.Analysis;
 
 /// <summary>
 /// A fingerprint of everything that decides what is counted: the rules in the code (versioned by
-/// hand) and the owner's settings (file types, ignore patterns, brace-only lines).
+/// hand) and the owner's settings (file types, ignore patterns).
 ///
 /// <para>Stored with each memoised Code Health report. The memo used to be keyed on the commit
 /// alone, on the reasoning that a commit's tree never changes, but the figures derived from it

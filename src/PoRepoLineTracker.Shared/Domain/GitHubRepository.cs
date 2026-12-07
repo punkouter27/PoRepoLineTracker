@@ -61,6 +61,19 @@ public class GitHubRepository
     public string? WebhookSecret { get; set; }
 
     /// <summary>
+    /// The <see cref="Owner"/> of a repository uploaded as a zip rather than cloned from GitHub.
+    /// The underscore is the point: GitHub logins cannot contain one, so no GitHub repository can
+    /// collide with an upload's <c>Owner_Name</c> row key, and the value doubles as the marker.
+    /// </summary>
+    public const string UploadOwner = "zip_upload";
+
+    /// <summary>
+    /// Uploaded from a zip: there is nothing on GitHub to clone, pull, hook or link to. Derived
+    /// from <see cref="Owner"/>, so it needs no column of its own and both ends agree on it.
+    /// </summary>
+    [JsonIgnore] public bool IsUpload => Owner == UploadOwner;
+
+    /// <summary>
     /// The only clone URL the server uses: built from owner/name, never accepted from a caller.
     /// The user's token is embedded in whatever URL git is handed, so a caller-supplied URL sent
     /// that token to a host of the caller's choosing. Validate owner/name

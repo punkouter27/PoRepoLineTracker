@@ -4,8 +4,7 @@ namespace PoRepoLineTracker.Api.Features.Insights;
 /// Aggregates every tracked repository into the single figure set the Insights page's "All time" view
 /// renders. Everything that page shows reads the whole history; the 30-day figures and the movers
 /// are for the Repositories grid, which asks the same endpoint.
-/// <para><paramref name="RecentDays"/> sets that "recent" window. The weekly digest asks for 7 and
-/// reads the same fields (named for the default 30), so its figures cannot drift from the grid's.</para>
+/// <para><paramref name="RecentDays"/> sets that "recent" window.</para>
 /// </summary>
 public record GetPortfolioInsightsQuery(UserId UserId, int RecentDays = GetPortfolioInsightsQueryHandler.RecentWindowDays);
 

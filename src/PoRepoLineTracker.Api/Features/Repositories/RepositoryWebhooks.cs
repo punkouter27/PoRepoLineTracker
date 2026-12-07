@@ -39,7 +39,7 @@ public sealed class RepositoryWebhooks(
     /// <summary>Registers a push hook if the repository has none yet. Never throws.</summary>
     public async Task EnsureAsync(GitHubRepository repository, IRepositoryDataService dataService, CancellationToken cancellationToken)
     {
-        if (!Enabled || repository.WebhookId is not null) return;
+        if (!Enabled || repository.WebhookId is not null || repository.IsUpload) return;
 
         try
         {

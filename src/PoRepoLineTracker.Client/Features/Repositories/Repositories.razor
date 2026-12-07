@@ -49,6 +49,12 @@
                               ButtonStyle="ButtonStyle.Primary"
                               Size="ButtonSize.Medium"
                               Click="@OpenAddRepositoryDialog" />
+                <RadzenButton Text="Upload zip"
+                              Icon="upload_file"
+                              ButtonStyle="ButtonStyle.Primary"
+                              Variant="Variant.Outlined"
+                              Size="ButtonSize.Medium"
+                              Click="@OpenUploadDialog" />
                 <ExportMenu />
                 <RadzenButton Text="Remove all"
                               Icon="delete_sweep"
@@ -77,10 +83,15 @@
     @if (!pageState.IsLoadingRepositories && !pageState.Repositories.Any())
     {
         <EmptyState Kind="EmptyStateKind.Onboarding" Title="No repositories yet"
-                    Description="Add your first GitHub repository and start tracking lines of code over time."
+                    Description="Add your first GitHub repository, or upload a zip of any code, and start tracking lines of code over time."
                     OnClick="@OpenAddRepositoryDialog"
                     SecondaryCtaText="Pick Repositories"
-                    OnSecondaryClick="@OpenAddOneRepositoryDialog" />
+                    OnSecondaryClick="@OpenAddOneRepositoryDialog">
+            <Actions>
+                <RadzenButton Text="Upload a zip" Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
+                              Variant="Variant.Outlined" Click="@OpenUploadDialog" />
+            </Actions>
+        </EmptyState>
     }
     else
     {
@@ -500,6 +511,28 @@
                 Width = "min(680px, 95vw)",
                 Style = "max-height: calc(100dvh - 2rem); overflow: auto;",
                 CloseDialogOnOverlayClick = true,
+                ShowClose = true,
+                CssClass = "app-drawer"
+            });
+
+        if (result is true)
+        {
+            await HandleAddCompleted();
+        }
+    }
+
+    private async Task OpenUploadDialog()
+    {
+        var result = await DialogService.OpenAsync<UploadRepositoryDialog>(
+            "Upload a zip",
+            new Dictionary<string, object?>(),
+            options: new DialogOptions
+            {
+                Width = "min(560px, 95vw)",
+                Style = "max-height: calc(100dvh - 2rem); overflow: auto;",
+                // Not on overlay click: a stray click mid-upload would drop the progress view
+                // while the request carries on.
+                CloseDialogOnOverlayClick = false,
                 ShowClose = true,
                 CssClass = "app-drawer"
             });

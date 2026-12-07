@@ -28,9 +28,12 @@
                     <RadzenStack Gap="0.15rem">
                         <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
                             <h1 class="page-hero__title rd-title">@_repo.Owner/@_repo.Name</h1>
-                            <GitHubLink Url="@($"https://github.com/{_repo.Owner}/{_repo.Name}")"
-                                         Title="@($"Open {_repo.Owner}/{_repo.Name} on GitHub in a new tab")"
-                                         Size="GitHubLink.LinkSize.Medium" />
+                            @if (!_repo.IsUpload)
+                            {
+                                <GitHubLink Url="@($"https://github.com/{_repo.Owner}/{_repo.Name}")"
+                                             Title="@($"Open {_repo.Owner}/{_repo.Name} on GitHub in a new tab")"
+                                             Size="GitHubLink.LinkSize.Medium" />
+                            }
                         </RadzenStack>
                         <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" Gap="0.5rem">
                             @if (_repo.LastAnalyzedCommitDate.HasValue)
@@ -181,7 +184,6 @@
                     <div class="app-dashboard app-dashboard--panels">
                         <ContributorChart RepositoryId="@RepositoryId" Days="@ChartDays" />
                         <CommitActivityHeatmap RepositoryId="@RepositoryId" Days="@ChartDays" />
-                        <PullRequestMetricsCard RepositoryId="@RepositoryId" />
                     </div>
                 </RadzenTabsItem>
                 <RadzenTabsItem Text="Code" Icon="health_and_safety">

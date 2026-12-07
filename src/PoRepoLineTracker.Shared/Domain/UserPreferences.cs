@@ -46,8 +46,9 @@ public record UserPreferences
 
     /// <summary>
     /// Whether a line holding nothing but braces and closing punctuation (<c>}</c>, <c>});</c>)
-    /// counts as code. On by default (the long-standing figure); off puts C#/C++ on the same
-    /// footing as Python, which has no such lines. Changing it needs a re-analysis.
+    /// counts as code. Always true for stored preferences: it is the convention cloc and tokei
+    /// follow, and the user-facing switch was removed. Settable only so tests can exercise the
+    /// counter's other mode.
     /// </summary>
     public bool CountBraceOnlyLines { get; init; } = true;
 

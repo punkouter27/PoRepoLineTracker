@@ -115,8 +115,11 @@ else
         <article class="rp-repo-card" data-repo="@row.Id">
             <div class="rp-repo-card__identity">
                 <a class="rp-repo-card__link" href="@($"/repositories/{row.Id}")">@row.Owner/@row.Name</a>
-                <GitHubLink Url="@($"https://github.com/{row.Owner}/{row.Name}")"
-                            Title="@($"Open {row.Owner}/{row.Name} on GitHub in a new tab")" />
+                @if (!row.Repository.IsUpload)
+                {
+                    <GitHubLink Url="@($"https://github.com/{row.Owner}/{row.Name}")"
+                                Title="@($"Open {row.Owner}/{row.Name} on GitHub in a new tab")" />
+                }
                 @if (row.IsLive)
                 {
                     <span class="rp-live-badge" title="Live: a push to the default branch refreshes this repository automatically" aria-label="Live updates on" role="img"><RadzenIcon Icon="bolt" /></span>
@@ -237,9 +240,12 @@ else
                 <Template Context="row">
                     <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.35rem">
                         <RadzenText class="rp-repo-name" title="@($"{row.Owner}/{row.Name}")">@($"{row.Owner}/{row.Name}")</RadzenText>
-                        <GitHubLink Url="@($"https://github.com/{row.Owner}/{row.Name}")"
-                                    Title="@($"Open {row.Owner}/{row.Name} on GitHub in a new tab")"
-                                    StopRowClickPropagation="true" />
+                        @if (!row.Repository.IsUpload)
+                        {
+                            <GitHubLink Url="@($"https://github.com/{row.Owner}/{row.Name}")"
+                                        Title="@($"Open {row.Owner}/{row.Name} on GitHub in a new tab")"
+                                        StopRowClickPropagation="true" />
+                        }
                         @if (row.IsLive)
                         {
                             <span class="rp-live-badge" title="Live: a push to the default branch refreshes this repository automatically" aria-label="Live updates on" role="img"><RadzenIcon Icon="bolt" /></span>
@@ -663,13 +669,17 @@ else
     {
         if (row is null) return;
         var busy = IsBusy(row.Id);
-        ContextMenu.Open(args,
+        List<ContextMenuItem> items =
         [
             new ContextMenuItem { Text = "Open details", Value = RowAction.Open, Icon = "arrow_forward" },
-            new ContextMenuItem { Text = "Open on GitHub", Value = RowAction.GitHub, Icon = "open_in_new" },
             new ContextMenuItem { Text = busy ? "Re-analyze (running…)" : "Re-analyze from scratch", Value = RowAction.Reanalyze, Icon = "refresh", Disabled = busy },
             new ContextMenuItem { Text = "Delete", Value = RowAction.Delete, Icon = "delete" },
-        ], async item =>
+        ];
+        // An uploaded zip has no page on GitHub.
+        if (!row.Repository.IsUpload)
+            items.Insert(1, new ContextMenuItem { Text = "Open on GitHub", Value = RowAction.GitHub, Icon = "open_in_new" });
+
+        ContextMenu.Open(args, items, async item =>
         {
             ContextMenu.Close();
             switch (item.Value)

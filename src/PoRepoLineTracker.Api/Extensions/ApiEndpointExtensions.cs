@@ -6,7 +6,6 @@ using PoRepoLineTracker.Api.Features.Dev;
 using PoRepoLineTracker.Api.Features.Diagnostics;
 using PoRepoLineTracker.Api.Features.GitHub;
 using PoRepoLineTracker.Api.Features.Insights;
-using PoRepoLineTracker.Api.Features.PullRequests;
 using PoRepoLineTracker.Api.Features.Repositories;
 using PoRepoLineTracker.Api.Features.Settings;
 using PoRepoLineTracker.Api.Features.Similarity;
@@ -34,6 +33,7 @@ public static class ApiEndpointExtensions
         app.MapAntiforgeryEndpoints();
         app.MapAuthEndpoints();
         app.MapRepositoryEndpoints();
+        app.MapUploadEndpoints();
         app.MapPortfolioExportEndpoints();
         app.MapAccountEndpoints();
         app.MapPublicBadgeEndpoints();
@@ -43,9 +43,7 @@ public static class ApiEndpointExtensions
         app.MapDiagnosticsEndpoints();
         app.MapContributorEndpoints();
         app.MapInsightsEndpoints();
-        app.MapDigestEndpoints();
         app.MapCodeHealthEndpoints();
-        app.MapPullRequestEndpoints();
         app.MapSimilarityEndpoints();
 
         if (isDevOrTest)

@@ -71,12 +71,6 @@ public interface IGitHubService
     Task<IEnumerable<GitHubUserRepositoryDto>> GetUserRepositoriesAsync(string accessToken);
 
     /// <summary>
-    /// POSTs one GraphQL request (already-serialised JSON) to api.github.com/graphql with the
-    /// given token. Never throws on a GitHub error status: the reply comes back as-is.
-    /// </summary>
-    Task<GitHubGraphQLResponse> PostGraphQLAsync(string accessToken, string requestJson, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// A repository's GitHub description and the first <paramref name="maxReadmeChars"/> characters
     /// of its README. Either is empty when GitHub has none (404). Other failures throw.
     /// </summary>

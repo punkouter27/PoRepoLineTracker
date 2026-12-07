@@ -38,6 +38,7 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(List<BulkRepositoryDto>))]
 [JsonSerializable(typeof(IEnumerable<BulkRepositoryDto>))]
 [JsonSerializable(typeof(BulkAddResult))]
+[JsonSerializable(typeof(UploadRepositoryResult))]
 [JsonSerializable(typeof(ReanalyzeAllResult))]
 [JsonSerializable(typeof(List<DailyLineCountDto>))]
 [JsonSerializable(typeof(List<RepositoryLineCountHistoryDto>))]
@@ -68,9 +69,7 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(CommitImportMarkDto))]
 [JsonSerializable(typeof(YearInReviewDto))]
 [JsonSerializable(typeof(HotspotsDto))]
-[JsonSerializable(typeof(PullRequestMetricsDto))]
 [JsonSerializable(typeof(CoChangeGraphDto))]
-[JsonSerializable(typeof(DigestSettingsDto))]
 
 // ─── Primitive collections persisted as JSON columns in Azure Table Storage ─────────────────
 [JsonSerializable(typeof(Dictionary<string, int>))]

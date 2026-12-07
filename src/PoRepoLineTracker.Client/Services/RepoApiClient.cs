@@ -14,6 +14,14 @@ public sealed class RepoApiClient(HttpClient http)
     public Task<List<GitHubRepository>?> GetRepositoriesAsync(CancellationToken ct = default) =>
         http.GetAppJsonAsync("/api/repositories", AppJsonSerializerContext.Default.ListGitHubRepository, ct);
 
+    /// <summary>
+    /// The antiforgery request token, for the one request that does not go through this client:
+    /// the zip upload, which the browser sends itself (RadzenUpload) so a large file streams with
+    /// real progress instead of being copied into WebAssembly memory first.
+    /// </summary>
+    public async Task<string?> GetAntiforgeryTokenAsync(CancellationToken ct = default) =>
+        (await http.GetAppJsonAsync("/api/antiforgery/token", AppJsonSerializerContext.Default.AntiforgeryTokenResponse, ct))?.Token;
+
     public Task<AnalysisProgressDto?> GetAnalysisProgressAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/analysis-progress", AppJsonSerializerContext.Default.AnalysisProgressDto, ct);
 
@@ -38,19 +46,6 @@ public sealed class RepoApiClient(HttpClient http)
 
     public Task<HotspotsDto?> GetHotspotsAsync(RepositoryId repositoryId, int days, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/hotspots/{days}", AppJsonSerializerContext.Default.HotspotsDto, ct);
-
-    /// <summary>The metrics, or the server's <see cref="ErrorResponse"/> (its Code says which GitHub failure) — never throws on a status.</summary>
-    public async Task<(PullRequestMetricsDto? Metrics, ErrorResponse? Error)> GetPullRequestMetricsAsync(RepositoryId repositoryId, int days, CancellationToken ct = default)
-    {
-        using var response = await http.GetAsync($"/api/repositories/{repositoryId}/pull-requests?days={days}", ct);
-        if (response.IsSuccessStatusCode)
-            return (await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.PullRequestMetricsDto, ct), null);
-
-        ErrorResponse? error = null;
-        try { error = await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.ErrorResponse, ct); }
-        catch (System.Text.Json.JsonException) { }
-        return (null, error is { Detail.Length: > 0 } ? error : new ErrorResponse { Status = (int)response.StatusCode, Detail = $"The server answered {(int)response.StatusCode}." });
-    }
 
     public Task<CoChangeGraphDto?> GetCoChangeGraphAsync(RepositoryId repositoryId, CancellationToken ct = default) =>
         http.GetAppJsonAsync($"/api/repositories/{repositoryId}/cochange", AppJsonSerializerContext.Default.CoChangeGraphDto, ct);
@@ -139,31 +134,4 @@ public sealed class RepoApiClient(HttpClient http)
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.AccountDeletedDto, ct), response.StatusCode);
     }
-
-    public Task<DigestSettingsDto?> GetDigestSettingsAsync(CancellationToken ct = default) =>
-        http.GetAppJsonAsync("/api/settings/digest", AppJsonSerializerContext.Default.DigestSettingsDto, ct);
-
-    public async Task<(DigestSettingsDto? Saved, HttpStatusCode Status, string? Error)> SaveDigestSettingsAsync(
-        DigestSettingsDto settings, CancellationToken ct = default)
-    {
-        using var response = await http.PutAppJsonAsync("/api/settings/digest", settings, AppJsonSerializerContext.Default.DigestSettingsDto, ct);
-        if (response.IsSuccessStatusCode)
-            return (await response.Content.ReadAppJsonAsync(AppJsonSerializerContext.Default.DigestSettingsDto, ct), response.StatusCode, null);
-
-        return (null, response.StatusCode, await FormatDigestErrorAsync(response, ct));
-    }
-
-    public async Task<(HttpStatusCode Status, string? Error)> SendTestDigestAsync(string? webhookUrl, CancellationToken ct = default)
-    {
-        using var response = await http.PostAppJsonAsync("/api/settings/digest/test",
-            new DigestSettingsDto { WebhookUrl = webhookUrl }, AppJsonSerializerContext.Default.DigestSettingsDto, ct);
-        return response.IsSuccessStatusCode
-            ? (response.StatusCode, null)
-            : (response.StatusCode, await FormatDigestErrorAsync(response, ct));
-    }
-
-    private static async Task<string> FormatDigestErrorAsync(HttpResponseMessage response, CancellationToken ct) =>
-        response.StatusCode == HttpStatusCode.TooManyRequests
-            ? "Too many requests. Try again in a minute."
-            : await ProblemDetailsParser.TryExtractDetailAsync(response, ct) ?? $"The server answered {(int)response.StatusCode}.";
 }

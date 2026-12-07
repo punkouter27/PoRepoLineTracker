@@ -42,8 +42,9 @@ public class UserPreferencesEntity : ITableEntity
     public int DefaultsVersion { get; set; }
 
     /// <summary>
-    /// Stored inverted so a row written before the setting existed reads as the default
-    /// (brace-only lines counted): a missing property is false.
+    /// Legacy column from when brace-only lines were a per-user switch. No longer read or written:
+    /// brace-only lines always count as code, as cloc and tokei count them. Kept so older rows
+    /// still map onto this type.
     /// </summary>
     public bool ExcludeBraceOnlyLines { get; set; }
 
@@ -57,7 +58,6 @@ public class UserPreferencesEntity : ITableEntity
         FileExtensions = string.Join(",", prefs.FileExtensions);
         CustomIgnoreGlobs = string.Join(";", prefs.CustomIgnoreGlobs ?? []);
         LastUpdated = prefs.LastUpdated;
-        ExcludeBraceOnlyLines = !prefs.CountBraceOnlyLines;
     }
 
     public PoRepoLineTracker.Shared.Domain.UserPreferences ToDomainModel()
@@ -71,8 +71,7 @@ public class UserPreferencesEntity : ITableEntity
             CustomIgnoreGlobs = string.IsNullOrEmpty(CustomIgnoreGlobs)
                 ? []
                 : CustomIgnoreGlobs.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-            LastUpdated = LastUpdated,
-            CountBraceOnlyLines = !ExcludeBraceOnlyLines
+            LastUpdated = LastUpdated
         };
     }
 }

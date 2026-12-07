@@ -114,7 +114,8 @@ public class AnalyzeRepositoryCommitsCommandHandler
             // The token for the clone/pull: the owner's own, or the server PAT in Dev/Test only.
             // Inside the try: it is a Users-table read, and a failure after BeginJob must still
             // send the terminal frame and stamp the attempt, or the badge spins until the job ages out.
-            var accessToken = await _userService.ResolveGitHubTokenAsync(repository.UserId);
+            // An upload has nothing on GitHub to fetch, so it needs no token.
+            var accessToken = repository.IsUpload ? null : await _userService.ResolveGitHubTokenAsync(repository.UserId);
 
             // ── Step 1: Clone/pull OR validate local repository ───────────────────────
             var repositoryPath = await EnsureRepositoryOnDiskWithRetryAsync(repository, accessToken, cancellationToken);
@@ -229,6 +230,9 @@ public class AnalyzeRepositoryCommitsCommandHandler
         string? accessToken)
     {
         var repositoryId = repository.Id;
+        if (repository.IsUpload)
+            return await EnsureUploadOnDiskAsync(repository);
+
         if (!RepositoryValidators.IsGitHubName(repository.Owner) || !RepositoryValidators.IsGitHubName(repository.Name))
             throw new InvalidOperationException($"'{repository.Owner}/{repository.Name}' is not a valid GitHub repository name.");
         var cloneUrl = GitHubRepository.CloneUrlFor(repository.Owner, repository.Name);
@@ -267,6 +271,22 @@ public class AnalyzeRepositoryCommitsCommandHandler
         // Clone and pull take the RELATIVE path: they own the base-directory convention, and
         // that relative form is what is persisted on the row — by the run's own row write
         // (the re-analysis reset, the finalize step, or the failure record), not a write of its own.
+        repository.LocalPath = localPath;
+        return absolutePath;
+    }
+
+    /// <summary>
+    /// Step 1 for a repository uploaded as a zip: there is nothing to fetch, so it only has to
+    /// still be on disk. If it is not (the clone root was lost), only the user has the zip.
+    /// </summary>
+    private async Task<string> EnsureUploadOnDiskAsync(GitHubRepository repository)
+    {
+        _progressService.ReportStep(repository.Id, 1, "Cloning", $"Step 1/4 — Opening uploaded repository {repository.Name}");
+        var localPath = GitHubRepository.CloneDirectoryName(repository.Id);
+        var absolutePath = _gitHubService.ResolveRepositoryPath(localPath);
+        if (!await _gitHubService.IsRepositoryValidAsync(absolutePath))
+            throw new InvalidOperationException("The uploaded files for this repository are no longer on the server. Upload the zip again to restore them.");
+
         repository.LocalPath = localPath;
         return absolutePath;
     }

@@ -114,6 +114,9 @@ internal static class SimilarityEndpoints
     private static async Task<RepositoryAbout> GetAboutAsync(
         UserId userId, GitHubRepository repository, string? token, IGitHubService gitHub, HybridCache cache, CancellationToken cancellationToken)
     {
+        // An upload is not on GitHub: its name and file types are all there is to compare.
+        if (repository.IsUpload) return new RepositoryAbout(string.Empty, string.Empty);
+
         try
         {
             return await cache.GetOrCreateAsync(

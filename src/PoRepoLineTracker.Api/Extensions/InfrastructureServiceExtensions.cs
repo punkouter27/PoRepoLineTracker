@@ -4,7 +4,6 @@ using PoRepoLineTracker.Api.Features.CodeHealth;
 using PoRepoLineTracker.Api.Features.Contributors;
 using PoRepoLineTracker.Api.Features.Diagnostics;
 using PoRepoLineTracker.Api.Features.Insights;
-using PoRepoLineTracker.Api.Features.PullRequests;
 using PoRepoLineTracker.Api.Features.Repositories;
 using PoRepoLineTracker.Api.Hubs;
 using PoRepoLineTracker.Api.Platform;
@@ -138,6 +137,7 @@ public static class InfrastructureServiceExtensions
         // lives in SourceLineCounter.DefaultSet (one counter per tracked extension plus the "*"
         // fallback — see the type remarks for why every extension gets the same treatment).
         services.AddScoped<GitClient>();
+        services.AddScoped<ZipRepositoryImporter>();
         services.AddScoped<FileIgnoreFilter>();
 
         // Singleton: tracks live analysis progress across the queue's background jobs, and pushes
@@ -189,9 +189,6 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<GetCodeHealthQueryHandler>();
         services.AddScoped<GetCodeHealthTrendQueryHandler>();
         services.AddScoped<GetPortfolioCodeHealthQueryHandler>();
-        services.AddScoped<GetPullRequestMetricsQueryHandler>();
-        // Weekly digest: its store, builder, sender, hourly sweep and SSRF-guarded webhook client.
-        services.AddWeeklyDigest();
 
         // Health checks — all three dependencies share the same registry so /health and
         // /api/diag agree (docs/spec.md §11.3). Names use hyphens to match the documented contract and

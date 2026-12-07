@@ -95,11 +95,10 @@ public class EntityMappingTests
         prefEntity.FileExtensions.Should().Be(".cs,.js,.py");
         prefEntity.UserId.Should().Be(prefs.UserId.Value);
         prefEntity.ToDomainModel().FileExtensions.Should().BeEquivalentTo(prefs.FileExtensions);
-        prefEntity.ExcludeBraceOnlyLines.Should().BeFalse();
 
-        var off = new UserPreferencesEntity(prefs with { CountBraceOnlyLines = false });
-        off.ExcludeBraceOnlyLines.Should().BeTrue();
-        off.ToDomainModel().CountBraceOnlyLines.Should().BeFalse();
+        // The switch is gone: a legacy row that had it off still reads as counting brace lines.
+        var legacyOff = new UserPreferencesEntity { UserId = Guid.NewGuid(), FileExtensions = ".cs", ExcludeBraceOnlyLines = true };
+        legacyOff.ToDomainModel().CountBraceOnlyLines.Should().BeTrue();
     }
 
     [Fact]

@@ -1,0 +1,14 @@
+/* Scoped styles for UploadRepositoryDialog. Same anchor + ::deep + doubled-class pattern as
+   AddRepository.razor.css, so the rules keep their place against the Radzen theme. */
+
+.upload-repo ::deep .upload-repo__field.upload-repo__field,
+.upload-repo ::deep .upload-repo__picker.upload-repo__picker {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+}
+
+.upload-repo ::deep .upload-repo__status.upload-repo__status {
+    text-align: center !important;
+    margin: 0 !important;
+}

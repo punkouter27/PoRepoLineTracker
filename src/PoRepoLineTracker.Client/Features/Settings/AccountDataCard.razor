@@ -33,18 +33,6 @@
 
             <hr class="account-card__rule" />
 
-            <h2 class="account-card__title">Your data</h2>
-            <RadzenText TextStyle="TextStyle.Body2">
-                Download every tracked repository with its current size, as JSON or CSV.
-            </RadzenText>
-            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
-                <RadzenButton Text="Download JSON" Icon="download" Size="ButtonSize.Small" Variant="Variant.Outlined"
-                              Click="@(() => Download(null))" />
-                <RadzenButton Text="Download CSV" Icon="table_view" Size="ButtonSize.Small" Variant="Variant.Outlined"
-                              Click="@(() => Download("csv"))" />
-            </RadzenStack>
-
-            <hr class="account-card__rule" />
 
             @* Was a "Danger Zone" row under the Repositories grid, one misclick below the list the
                page exists for. Destructive bulk actions belong here, beside account deletion. *@
@@ -113,14 +101,6 @@
         DevFakeUserHandler.ActiveFakeUser = value as string;
         AuthStateProvider.NotifyAuthenticationStateChanged();
     }
-
-    /// <summary>
-    /// A full navigation, not a fetch: the endpoint answers with Content-Disposition: attachment,
-    /// so the browser saves the file and the page stays where it is. /api is outside the service
-    /// worker's cache, so this always reaches the server.
-    /// </summary>
-    private void Download(string? format) =>
-        Navigation.NavigateTo(AppRoutes.ExportUrl(format), forceLoad: true);
 
     private async Task DeleteAccountAsync()
     {

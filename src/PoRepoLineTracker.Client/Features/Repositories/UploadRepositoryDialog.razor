@@ -1,0 +1,192 @@
+@inject RepoApiClient Api
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+@inject ILogger<UploadRepositoryDialog> Logger
+@* Add a repository from a zip instead of from GitHub (POST /api/repositories/upload).
+
+   The browser sends the file itself through RadzenUpload's own request, not through the app's
+   HttpClient: that client would copy the whole zip into WebAssembly memory before sending, and
+   could not report progress. The one thing the shared client normally adds, the antiforgery
+   header, is fetched once here and attached with RadzenUploadHeader. *@
+<div class="upload-repo">
+<RadzenStack Gap="1rem">
+    <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">
+        Bring in code that is not on GitHub. A zip of a cloned repository, with its <code>.git</code> folder,
+        brings its whole commit history. A zip of plain source code is recorded as one snapshot; upload the
+        same name again later to add the next one.
+    </RadzenText>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Danger" ShowIcon="true" Variant="Variant.Flat" Close="@(() => _error = null)">
+            @_error
+        </RadzenAlert>
+    }
+
+    <RadzenFormField Text="Name (optional)" Variant="Variant.Outlined" class="upload-repo__field">
+        <RadzenTextBox @bind-Value="_name" Placeholder="Taken from the file name" MaxLength="100"
+                       Disabled="@_uploading" aria-label="Repository name" />
+    </RadzenFormField>
+
+    <RadzenUpload @ref="_upload"
+                  Url="@UploadUrl"
+                  Auto="false"
+                  Multiple="false"
+                  Accept=".zip,application/zip,application/x-zip-compressed"
+                  ChooseText="Choose a .zip"
+                  Disabled="@(_uploading || _token is null)"
+                  Change="@OnChange"
+                  Progress="@OnProgress"
+                  Complete="@OnComplete"
+                  Error="@OnError"
+                  class="upload-repo__picker"
+                  InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Zip file" })">
+        <RadzenUploadHeader Name="X-CSRF-TOKEN" Value="@_token" />
+    </RadzenUpload>
+
+    @if (_uploading)
+    {
+        <RadzenStack Gap="0.4rem">
+            @if (_progress < 100)
+            {
+                <RadzenProgressBar Value="@_progress" ShowValue="true" aria-label="Uploading" />
+                <RadzenText TextStyle="TextStyle.Caption" class="upload-repo__status">Uploading… @Megabytes(_loaded) of @Megabytes(_total)</RadzenText>
+            }
+            else
+            {
+                <RadzenProgressBar Mode="ProgressBarMode.Indeterminate" aria-label="Importing" />
+                <RadzenText TextStyle="TextStyle.Caption" class="upload-repo__status">Unpacking and importing on the server…</RadzenText>
+            }
+        </RadzenStack>
+    }
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" Disabled="@_uploading" Click="@(() => DialogService.Close(false))" />
+        <RadzenButton Text="Upload" Icon="upload_file" ButtonStyle="ButtonStyle.Primary"
+                      Disabled="@(!_hasFile || _uploading || _token is null)"
+                      IsBusy="@_uploading" BusyText="Uploading…"
+                      Click="@StartUploadAsync" />
+    </RadzenStack>
+</RadzenStack>
+</div>
+
+@code {
+    /// <summary>Matches the server's cap (ZipRepositoryImporter.MaxZipBytes), so a too-large zip is refused before it is sent.</summary>
+    private const long MaxZipBytes = 500L * 1024 * 1024;
+
+    private RadzenUpload? _upload;
+    private string? _token;
+    private string? _name;
+    private string? _error;
+    private bool _hasFile;
+    private bool _uploading;
+    private int _progress;
+    private long _loaded;
+    private long _total;
+
+    private string UploadUrl => string.IsNullOrWhiteSpace(_name)
+        ? "/api/repositories/upload"
+        : $"/api/repositories/upload?name={Uri.EscapeDataString(_name.Trim())}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _token = await Api.GetAntiforgeryTokenAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not fetch the antiforgery token for the zip upload");
+        }
+
+        if (_token is null)
+            _error = "Could not prepare the upload. Reload the page and try again.";
+    }
+
+    private void OnChange(UploadChangeEventArgs args)
+    {
+        _error = null;
+        var file = args.Files?.FirstOrDefault();
+        _hasFile = false;
+        if (file is null) return;
+
+        if (!file.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            _error = "Choose a .zip file.";
+        else if (file.Size > MaxZipBytes)
+            _error = $"That zip is {Megabytes(file.Size)}; the most that can be uploaded is {Megabytes(MaxZipBytes)}.";
+        else
+            _hasFile = true;
+    }
+
+    private async Task StartUploadAsync()
+    {
+        if (_upload is null || !_hasFile || _uploading) return;
+        _error = null;
+        _uploading = true;
+        _progress = 0;
+        await _upload.Upload();
+    }
+
+    private void OnProgress(UploadProgressArgs args)
+    {
+        _progress = args.Progress;
+        _loaded = args.Loaded;
+        _total = args.Total;
+    }
+
+    private void OnComplete(UploadCompleteEventArgs args)
+    {
+        _uploading = false;
+        if (args.Cancelled) return;
+
+        UploadRepositoryResult? result = null;
+        try
+        {
+            if (!string.IsNullOrEmpty(args.RawResponse))
+                result = System.Text.Json.JsonSerializer.Deserialize(args.RawResponse, AppJsonSerializerContext.Default.UploadRepositoryResult);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            Logger.LogWarning(ex, "Upload succeeded but its response could not be read");
+        }
+
+        var name = result?.Repository.Name ?? "The repository";
+        var what = result?.HasHistory == true ? "with its full history" : "as a snapshot";
+        NotificationService.Notify(new NotificationMessage
+        {
+            Severity = NotificationSeverity.Success,
+            Summary = result?.Updated == true ? "Upload updated" : "Repository uploaded",
+            Detail = $"{name} was imported {what}. Analysis is running; the list updates when it finishes.",
+            Duration = 6000
+        });
+        DialogService.Close(true);
+    }
+
+    private void OnError(UploadErrorEventArgs args)
+    {
+        _uploading = false;
+        _error = ReadError(args.Message);
+        Logger.LogWarning("Zip upload failed: {Message}", args.Message);
+    }
+
+    /// <summary>The server's ErrorResponse detail when the reply carries one; a plain sentence otherwise.</summary>
+    private static string ReadError(string? body)
+    {
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            try
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize(body, AppJsonSerializerContext.Default.ErrorResponse) is { Detail.Length: > 0 } error)
+                    return error.Detail;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Not JSON: a proxy page or a bare status line.
+            }
+        }
+
+        return "The upload did not go through. Check the file and try again; if it keeps failing, wait a minute (uploads are rate-limited).";
+    }
+
+    private static string Megabytes(long bytes) => $"{bytes / (1024.0 * 1024.0):0.0} MB";
+}

@@ -120,7 +120,8 @@
     /// <summary>1–4, relative to the busiest file shown, so the scale always uses its full range.</summary>
     private int Heat(int commits) => Math.Clamp((int)Math.Ceiling(4.0 * commits / Math.Max(1, MaxCommits)), 1, 4);
 
-    private string BlobUrl(string path) =>
+    /// <summary>The file on GitHub; null (no link) for an uploaded zip, which is not on GitHub.</summary>
+    private string? BlobUrl(string path) => Owner == GitHubRepository.UploadOwner ? null :
         $"https://github.com/{Owner}/{Name}/blob/{_data?.CommitSha}/{string.Join('/', path.Split('/').Select(Uri.EscapeDataString))}";
 
     private static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
