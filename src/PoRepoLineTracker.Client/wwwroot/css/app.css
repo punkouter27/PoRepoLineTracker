@@ -560,9 +560,6 @@ a:focus-visible {
     font-size: 0.92rem;
 }
 
-/* .nav-section-label is a plain <div> inside NavMenu.razor, so it scopes correctly
-   and lives in NavMenu.razor.css. */
-
 /* Inline per-field errors from <ValidationMessage> (FluentValidationValidator forms). */
 .validation-message {
     color: var(--status-neg);
@@ -1331,11 +1328,9 @@ code { color: var(--code-color); }
    Between the phone layout (bottom bar, ≤768px) and a wide desktop the full 240px sidebar cost
    about a quarter of the well, and the charts paid for it. Here the sidebar is a 68px rail of
    icons; each link keeps its label for screen readers (clipped, not removed) and as a tooltip
-   (NavMenu's title). The section headings are dropped: with icons alone they label nothing. */
+   (NavMenu's title). */
 @media (min-width: 769px) and (max-width: 1100px) {
     :root { --shell-sidebar-width: 68px; }
-
-    .app-nav .nav-section-label { display: none; }
 
     .app-nav .app-nav__link.rz-panelmenu-header {
         justify-content: center;

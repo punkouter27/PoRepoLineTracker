@@ -1,6 +1,6 @@
 @* The phone form of the sidebar: the same AppNav list, so both always offer the same destinations. *@
 <nav class="bottom-nav" aria-label="Mobile navigation">
-    @foreach (var item in AppNav.Groups.SelectMany(g => g.Items))
+    @foreach (var item in AppNav.Items)
     {
         <NavLink class="bottom-nav-link" href="@item.Href" Match="@item.Match">
             <RadzenIcon Icon="@item.Icon" aria-hidden="true" />

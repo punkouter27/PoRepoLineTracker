@@ -1,27 +1,8 @@
 /* Scoped styles for NavMenu.
+   Panel-menu active/hover states and dark-mode colours live in app.css alongside the rest of the shell. */
 
-   The `::deep .rz-panelmenu` / `.rz-panelmenu-header` rules that used to live here never applied:
-   NavMenu.razor roots at <RadzenPanelMenu>, a component, so nothing in this file carries the
-   scope id above the elements Radzen renders and `[b-scope] .rz-panelmenu` matched nothing. The
-   panel-menu styling — including its active/hover states and dark-mode colours — is in app.css
-   alongside the rest of the shell.
-
-   `.nav-section-label` is a <span> inside this component's own markup, so it scopes
-   correctly and stays here. */
-
-.nav-section-label {
-    display: block;
-    padding: 1rem 1.4rem 0.25rem;
-    margin: 0;
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
-}
-
-/* <ul> reset for the custom nav. The list semantics give screen readers a "list of 6 items"
-   cue; the bullets and padding are visual noise. */
+/* <ul> reset for the custom nav. The list semantics give screen readers a list cue;
+   the bullets and padding are visual noise. */
 .app-nav {
     list-style: none;
     margin: 0;

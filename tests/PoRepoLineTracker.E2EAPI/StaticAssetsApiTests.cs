@@ -37,7 +37,7 @@ public sealed class StaticAssetsApiTests
     private static readonly (string CssClass, string Source)[] ExtractedComponentClasses =
     [
         ("login-cta-btn", "Login.razor.css"),
-        ("nav-section-label", "NavMenu.razor.css"),
+        ("app-nav", "NavMenu.razor.css"),
         ("account-card__who", "Settings/AccountDataCard.razor.css"),
         ("add-repo-progress-message", "AddRepository.razor.css"),
         ("app-sidebar__nav", "MainLayout.razor.css"),

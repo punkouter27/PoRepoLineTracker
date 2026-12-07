@@ -12,11 +12,6 @@ namespace PoRepoLineTracker.Client.Models;
 /// </param>
 public sealed record NavItem(string Href, string Label, string Icon, NavLinkMatch Match = NavLinkMatch.All);
 
-/// <summary>A run of sidebar entries under an optional heading.</summary>
-/// <param name="Heading">The heading, or null for a group that needs none.</param>
-/// <param name="Items">The entries, in order.</param>
-public sealed record NavGroup(string? Heading, IReadOnlyList<NavItem> Items);
-
 /// <summary>
 /// The sidebar, in one place.
 /// <para>
@@ -28,23 +23,14 @@ public sealed record NavGroup(string? Heading, IReadOnlyList<NavItem> Items);
 /// </summary>
 public static class AppNav
 {
-    /// <summary>
-    /// The sidebar's groups, in order. Grouped by what the user is doing rather than by feature:
-    /// everything you look at, then everything you configure.
-    /// </summary>
-    public static readonly NavGroup[] Groups =
+    /// <summary>The app's top-level navigable destinations, in order.</summary>
+    public static readonly NavItem[] Items =
     [
-        new("Portfolio",
-        [
-            // Prefix: the page owns /repositories/{id}, so the entry stays lit on a detail page.
-            new(AppRoutes.Repositories, "Repositories", "storage", NavLinkMatch.Prefix),
-            // Prefix: the page also lives at /insights/{year}, /insights/all and /insights/health.
-            new(AppRoutes.Insights, "Insights", "insights", NavLinkMatch.Prefix),
-        ]),
-        new("Configure",
-        [
-            new(AppRoutes.Settings, "Settings", "tune"),
-        ]),
+        // Prefix: the page owns /repositories/{id}, so the entry stays lit on a detail page.
+        new(AppRoutes.Repositories, "Repositories", "storage", NavLinkMatch.Prefix),
+        // Prefix: the page also lives at /insights/{year}, /insights/all and /insights/health.
+        new(AppRoutes.Insights, "Insights", "insights", NavLinkMatch.Prefix),
+        new(AppRoutes.Settings, "Settings", "tune"),
     ];
 
     // No Diagnostics entry, by the owner's choice: /diag is an operator's tool, not
