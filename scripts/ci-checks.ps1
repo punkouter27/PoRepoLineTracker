@@ -18,4 +18,9 @@ foreach ($file in Get-ChildItem -LiteralPath infra -Filter '*.bicep' -File -Recu
         az bicep build --file $file.FullName --stdout > $null
     }
 }
+foreach ($file in Get-ChildItem -LiteralPath infra -Filter '*.bicepparam' -File -Recurse) {
+    Invoke-Check "Compile Bicep params: $($file.Name)" {
+        az bicep build-params --file $file.FullName --stdout > $null
+    }
+}
 Write-Host 'ci-checks: all passed.'

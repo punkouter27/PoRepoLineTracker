@@ -1,10 +1,3 @@
-@using PoRepoLineTracker.Client.Features.Shared
-@using PoRepoLineTracker.Client.Models
-@using PoRepoLineTracker.Shared.Models
-@using PoRepoLineTracker.Shared.Models.Dtos
-@using PoRepoLineTracker.Shared.Domain
-@using Radzen
-@using Radzen.Blazor
 @inject IJSRuntime JS
 @inject ContextMenuService ContextMenu
 @inject NavigationManager Navigation
@@ -571,16 +564,22 @@ else
     {
         get
         {
-            var sorted = (_sortProperty switch
+            IOrderedEnumerable<RepositoryGridRow> ordered = (_sortProperty, _sortDescending) switch
             {
-                "TotalLinesSortValue" => FilteredItems.OrderBy(r => r.TotalLinesSortValue ?? -1),
-                "NetChange30Days" => FilteredItems.OrderBy(r => r.NetChange30Days),
-                "Commits30Days" => FilteredItems.OrderBy(r => r.Commits30Days),
-                "LastAnalyzedCommitDate" => FilteredItems.OrderBy(r => r.LastAnalyzedCommitDate),
-                "Status" => FilteredItems.OrderBy(r => r.Status),
+                ("TotalLinesSortValue", true) => FilteredItems.OrderByDescending(r => r.TotalLinesSortValue.HasValue).ThenByDescending(r => r.TotalLinesSortValue),
+                ("TotalLinesSortValue", false) => FilteredItems.OrderBy(r => r.TotalLinesSortValue ?? -1),
+                ("NetChange30Days", true) => FilteredItems.OrderByDescending(r => r.NetChange30Days),
+                ("NetChange30Days", false) => FilteredItems.OrderBy(r => r.NetChange30Days),
+                ("Commits30Days", true) => FilteredItems.OrderByDescending(r => r.Commits30Days),
+                ("Commits30Days", false) => FilteredItems.OrderBy(r => r.Commits30Days),
+                ("LastAnalyzedCommitDate", true) => FilteredItems.OrderByDescending(r => r.LastAnalyzedCommitDate),
+                ("LastAnalyzedCommitDate", false) => FilteredItems.OrderBy(r => r.LastAnalyzedCommitDate),
+                ("Status", true) => FilteredItems.OrderByDescending(r => r.Status),
+                ("Status", false) => FilteredItems.OrderBy(r => r.Status),
+                (_, true) => FilteredItems.OrderByDescending(r => r.Name, StringComparer.OrdinalIgnoreCase),
                 _ => FilteredItems.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-            }).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
-            return _sortDescending ? sorted.OrderByDescending(row => row.TotalLinesSortValue.HasValue).ThenByDescending(row => row.TotalLinesSortValue) : sorted;
+            };
+            return ordered.ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
         }
     }
 

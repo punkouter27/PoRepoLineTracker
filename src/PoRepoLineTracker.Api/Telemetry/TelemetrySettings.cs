@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Configuration;
-
 namespace PoRepoLineTracker.Api.Telemetry;
 
 /// <summary>

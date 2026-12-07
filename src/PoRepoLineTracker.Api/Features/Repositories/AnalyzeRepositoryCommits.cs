@@ -1,11 +1,4 @@
-using Microsoft.Extensions.Logging;
-using PoRepoLineTracker.Api.Telemetry;
-using PoRepoLineTracker.Shared.Models.Dtos;
 using System.Collections.Concurrent;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Threading;
-using System;
 
 namespace PoRepoLineTracker.Api.Features.Repositories;
 

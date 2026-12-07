@@ -4,14 +4,8 @@ using Microsoft.Playwright;
 namespace PoRepoLineTracker.E2EUI;
 
 /// <summary>
-/// The UI tier must cover mobile and desktop. There is also a performance angle:
-/// the page must not scroll horizontally on a phone, which is the usual symptom of a fixed-width
-/// element left over from a desktop-only layout.
-///
-/// <para>Parameterised over (viewport × route) rather than one fact per page: every row runs the
-/// same assertion, and the signed-in routes matter most — /login is a single centred card and the
-/// one screen in the app with no shell, no sidebar, no data grid and no chart, so "the phone
-/// layout is fine" must not be concluded from the page least able to demonstrate it.</para>
+/// Verifies responsive layout invariants: viewport meta on desktop, and zero horizontal overflow
+/// plus 24x24 minimum tap targets on a 390px phone viewport on the signed-in /repositories shell.
 /// </summary>
 [Collection(E2EUiCollection.Name)]
 public sealed class ResponsiveLayoutUiTests
@@ -20,19 +14,10 @@ public sealed class ResponsiveLayoutUiTests
 
     public ResponsiveLayoutUiTests(E2EUiFixture fixture) => _fixture = fixture;
 
-    private static ViewportSize Viewport(string name) =>
-        name == "mobile" ? E2EUiFixture.Mobile : E2EUiFixture.Desktop;
-
-    /// <summary>/login is reachable anonymously; everything else needs the fake-user header.</summary>
-    private Task<IPage> OpenRouteAsync(string viewportName, string route) =>
-        route == "/login"
-            ? _fixture.OpenAsync(Viewport(viewportName), route)
-            : _fixture.OpenAuthenticatedAsync(Viewport(viewportName), route);
-
     [SkippableFact]
     public async Task ShellRenders()
     {
-        var page = await _fixture.OpenAsync(Viewport("desktop"), "/login");
+        var page = await _fixture.OpenAsync(E2EUiFixture.Desktop, "/login");
         await using var _ = page.Context;
         await using var guard = PlaywrightErrorGuard.Watch(page);
 
@@ -46,7 +31,7 @@ public sealed class ResponsiveLayoutUiTests
     [SkippableFact]
     public async Task NoHorizontalScroll()
     {
-        var page = await OpenRouteAsync("mobile", "/repositories");
+        var page = await _fixture.OpenAuthenticatedAsync(E2EUiFixture.Mobile, "/repositories");
         await using var _ = page.Context;
         await using var guard = PlaywrightErrorGuard.Watch(page);
 
@@ -63,7 +48,7 @@ public sealed class ResponsiveLayoutUiTests
     [SkippableFact]
     public async Task Mobile_TapTargetsAreLargeEnough()
     {
-        var page = await OpenRouteAsync("mobile", "/repositories");
+        var page = await _fixture.OpenAuthenticatedAsync(E2EUiFixture.Mobile, "/repositories");
         await using var _ = page.Context;
         await using var guard = PlaywrightErrorGuard.Watch(page);
 

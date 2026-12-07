@@ -2,7 +2,7 @@ using System.Threading.Channels;
 using FluentAssertions;
 using PoRepoLineTracker.Api.Hubs;
 using PoRepoLineTracker.Shared.Domain;
-using PoRepoLineTracker.Shared.Models;
+using PoRepoLineTracker.Shared.Models.Dtos;
 
 namespace PoRepoLineTracker.Unit.Hubs;
 

@@ -287,4 +287,5 @@ finally {
     if ($playwright) { $playwright.Dispose() }
     foreach ($w in $worktrees) { git -C $root worktree remove --force $w 2>&1 | Out-Null }
     if (-not $KeepWork) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+    Remove-Item Env:ASPNETCORE_ENVIRONMENT, Env:ASPNETCORE_URLS, Env:KeyVault__Uri -ErrorAction SilentlyContinue
 }

@@ -1,4 +1,4 @@
-namespace PoRepoLineTracker.Shared.Models.Dtos;
+namespace PoRepoLineTracker.Api.Analysis;
 
 public class CommitStatsDto
 {

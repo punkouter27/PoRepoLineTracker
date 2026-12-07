@@ -207,26 +207,11 @@
 }
 @keyframes contentIn { from { opacity: 0; } to { opacity: 1; } }
 
-/* Dropdown lists (the "Pick repositories" picker, the sort and persona menus): the first rows
-   cascade in, 20ms apart; anything past the fifteenth is already off-screen and just appears. */
+/* Dropdown lists: smooth entrance on open. */
 .rz-dropdown-panel .rz-dropdown-item,
 .rz-dropdown-panel .rz-multiselect-item {
     animation: enterUp var(--dur-base) var(--ease-out-quint) both;
 }
-.rz-dropdown-panel li:nth-child(2) { animation-delay: 20ms; }
-.rz-dropdown-panel li:nth-child(3) { animation-delay: 40ms; }
-.rz-dropdown-panel li:nth-child(4) { animation-delay: 60ms; }
-.rz-dropdown-panel li:nth-child(5) { animation-delay: 80ms; }
-.rz-dropdown-panel li:nth-child(6) { animation-delay: 100ms; }
-.rz-dropdown-panel li:nth-child(7) { animation-delay: 120ms; }
-.rz-dropdown-panel li:nth-child(8) { animation-delay: 140ms; }
-.rz-dropdown-panel li:nth-child(9) { animation-delay: 160ms; }
-.rz-dropdown-panel li:nth-child(10) { animation-delay: 180ms; }
-.rz-dropdown-panel li:nth-child(11) { animation-delay: 200ms; }
-.rz-dropdown-panel li:nth-child(12) { animation-delay: 220ms; }
-.rz-dropdown-panel li:nth-child(13) { animation-delay: 240ms; }
-.rz-dropdown-panel li:nth-child(14) { animation-delay: 260ms; }
-.rz-dropdown-panel li:nth-child(15) { animation-delay: 280ms; }
 
 /* Context menu (the repository grid's row actions) opens on the spring from where it was invoked. */
 .rz-context-menu {

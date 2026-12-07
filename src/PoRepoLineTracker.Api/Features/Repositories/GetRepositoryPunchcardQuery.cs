@@ -1,7 +1,3 @@
-using Microsoft.Extensions.Logging;
-using PoRepoLineTracker.Api.Storage;
-using PoRepoLineTracker.Shared.Models.Dtos;
-
 namespace PoRepoLineTracker.Api.Features.Repositories;
 
 public record GetRepositoryPunchcardQuery(RepositoryId RepositoryId, int Days = 365);
@@ -25,63 +21,38 @@ public class GetRepositoryPunchcardQueryHandler
             request.RepositoryId, request.Days);
 
         var commits = await _repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(request.RepositoryId);
-
         var cutoffDate = DateTime.UtcNow.AddDays(-request.Days);
-        var filteredCommits = commits
-            .Where(c => c.CommitDate >= cutoffDate)
-            .ToList();
 
-        return AggregatePunchcard(filteredCommits);
+        return AggregatePunchcard(commits.Where(c => c.CommitDate >= cutoffDate));
     }
 
     public static List<PunchcardItemDto> AggregatePunchcard(IEnumerable<CommitLineCount> commits)
     {
         // 7 days x 24 hours grid
-        var grid = new Dictionary<(int Day, int Hour), (int Commits, int Added, int Removed)>();
+        var grid = new (int Commits, int Added, int Removed)[7, 24];
 
         foreach (var c in commits)
         {
-            var day = (int)c.CommitDate.DayOfWeek;
-            var hour = c.CommitDate.Hour;
-            var key = (day, hour);
-
-            if (grid.TryGetValue(key, out var current))
-            {
-                grid[key] = (current.Commits + 1, current.Added + c.ActivityLinesAdded, current.Removed + c.ActivityLinesRemoved);
-            }
-            else
-            {
-                grid[key] = (1, c.ActivityLinesAdded, c.ActivityLinesRemoved);
-            }
+            ref var cell = ref grid[(int)c.CommitDate.DayOfWeek, c.CommitDate.Hour];
+            cell.Commits++;
+            cell.Added += c.ActivityLinesAdded;
+            cell.Removed += c.ActivityLinesRemoved;
         }
 
-        var results = new List<PunchcardItemDto>();
+        var results = new List<PunchcardItemDto>(168);
         for (int day = 0; day < 7; day++)
         {
             for (int hour = 0; hour < 24; hour++)
             {
-                if (grid.TryGetValue((day, hour), out var data))
+                var (count, added, removed) = grid[day, hour];
+                results.Add(new PunchcardItemDto
                 {
-                    results.Add(new PunchcardItemDto
-                    {
-                        DayOfWeek = day,
-                        HourOfDay = hour,
-                        CommitCount = data.Commits,
-                        LinesAdded = data.Added,
-                        LinesRemoved = data.Removed
-                    });
-                }
-                else
-                {
-                    results.Add(new PunchcardItemDto
-                    {
-                        DayOfWeek = day,
-                        HourOfDay = hour,
-                        CommitCount = 0,
-                        LinesAdded = 0,
-                        LinesRemoved = 0
-                    });
-                }
+                    DayOfWeek = day,
+                    HourOfDay = hour,
+                    CommitCount = count,
+                    LinesAdded = added,
+                    LinesRemoved = removed
+                });
             }
         }
 

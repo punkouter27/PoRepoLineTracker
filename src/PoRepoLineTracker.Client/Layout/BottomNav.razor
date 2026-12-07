@@ -3,7 +3,7 @@
     @foreach (var item in AppNav.Groups.SelectMany(g => g.Items))
     {
         <NavLink class="bottom-nav-link" href="@item.Href" Match="@item.Match">
-            <span class="material-symbols-outlined" aria-hidden="true">@item.Icon</span>
+            <RadzenIcon Icon="@item.Icon" aria-hidden="true" />
             <span>@item.Label</span>
         </NavLink>
     }

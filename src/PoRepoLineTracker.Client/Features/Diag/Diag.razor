@@ -2,10 +2,6 @@
 @inject RepoApiClient Api
 @inject ILogger<Diag> Logger
 @using System.Diagnostics
-@using PoRepoLineTracker.Client.Features.Shared
-@using PoRepoLineTracker.Client.Models
-@using Radzen
-@using Radzen.Blazor
 
 @* System status (the Po /diag contract). Reachable signed-out: no [Authorize], the server lets /diag through its
    production sign-in gate, and the data comes from the anonymous GET /api/diag (DiagReportDto), which carries

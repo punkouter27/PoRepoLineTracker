@@ -32,10 +32,10 @@ internal static class CodeHealthEndpoints
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
 
-            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read code health for");
+            var (repository, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read code health for");
             if (error != null) return error;
 
-            var report = await codeHealthHandler.Handle(new GetCodeHealthQuery(repositoryId));
+            var report = await codeHealthHandler.Handle(new GetCodeHealthQuery(repositoryId, repository));
 
             // Null means the repository has never been analysed. A 404 rather than an empty
             // report: a page of zeroes is indistinguishable from genuinely terrible code, and
@@ -59,10 +59,10 @@ internal static class CodeHealthEndpoints
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
 
-            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read the code health trend for");
+            var (repository, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read the code health trend for");
             if (error != null) return error;
 
-            var trend = await trendHandler.Handle(new GetCodeHealthTrendQuery(repositoryId));
+            var trend = await trendHandler.Handle(new GetCodeHealthTrendQuery(repositoryId, repository));
 
             return trend is null
                 ? Results.NotFound(new ErrorResponse

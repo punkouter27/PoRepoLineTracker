@@ -1,5 +1,6 @@
 using PoRepoLineTracker.Shared.Domain;
-namespace PoRepoLineTracker.Shared.Models;
+
+namespace PoRepoLineTracker.Shared.Models.Dtos;
 
 /// <summary>
 /// Represents live progress for a repository analysis job.

@@ -80,13 +80,13 @@ internal static class RepositoryEndpoints
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
 
-            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read hotspots for");
+            var (repository, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read hotspots for");
             if (error != null) return error;
 
             // A git log over decades of history is the expensive end of this; ten years covers
             // every range the page offers.
             // ?all=true is the file city: every counted file, not just the changed top ten.
-            var hotspots = await hotspotsHandler.Handle(new GetRepositoryHotspotsQuery(repositoryId, Math.Clamp(days, 1, 3650), all == true), cancellationToken);
+            var hotspots = await hotspotsHandler.Handle(new GetRepositoryHotspotsQuery(repositoryId, Math.Clamp(days, 1, 3650), all == true, repository), cancellationToken);
             return hotspots is null ? Results.NotFound() : Results.Ok(hotspots);
         })
         .WithName("GetRepositoryHotspots");
@@ -96,10 +96,10 @@ internal static class RepositoryEndpoints
             if (!ctx.User.TryGetUserId(out var userId))
                 return Results.Unauthorized();
 
-            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read change coupling for");
+            var (repository, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "read change coupling for");
             if (error != null) return error;
 
-            var graph = await coChangeHandler.Handle(new GetCoChangeGraphQuery(repositoryId), cancellationToken);
+            var graph = await coChangeHandler.Handle(new GetCoChangeGraphQuery(repositoryId, repository), cancellationToken);
             return graph is null ? Results.NotFound() : Results.Ok(graph);
         })
         .WithName("GetRepositoryCoChangeGraph");
@@ -120,7 +120,7 @@ internal static class RepositoryEndpoints
                 return Results.Unauthorized();
 
             // Ownership guard: only the owning user may delete their repository
-            var (_, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "delete");
+            var (repository, error) = await RepositoryOwnership.AuthorizeAsync(repoDataService, repositoryId, userId, "delete");
             if (error != null) return error;
 
             if (queue.IsPending(repositoryId))
@@ -128,7 +128,7 @@ internal static class RepositoryEndpoints
 
             try
             {
-                await deleteHandler.Handle(new DeleteRepositoryCommand(repositoryId));
+                await deleteHandler.Handle(new DeleteRepositoryCommand(repositoryId, repository));
                 Log.Information("Repository {RepositoryId} deleted successfully via API.", repositoryId);
                 return Results.NoContent();
             }

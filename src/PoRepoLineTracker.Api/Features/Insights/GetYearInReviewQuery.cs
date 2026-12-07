@@ -32,18 +32,14 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
             Year = year,
             MonthlyCommits = [.. new int[12]],
             DailyCommits = [.. new int[DateTime.IsLeapYear(year) ? 366 : 365]],
-            DailyLinesChanged = [.. new int[DateTime.IsLeapYear(year) ? 366 : 365]],
-            AvailableYears = data.SelectMany(d => d.Commits)
-                .Select(c => (c.CommitDate + offset).Year)
-                .Distinct()
-                .OrderDescending()
-                .ToList()
+            DailyLinesChanged = [.. new int[DateTime.IsLeapYear(year) ? 366 : 365]]
         };
 
         // The local year's bounds, in UTC, for the size snapshots either side of it.
-        var startUtc = DateTime.SpecifyKind(new DateTime(year, 1, 1), DateTimeKind.Utc) - offset;
-        var endUtc = DateTime.SpecifyKind(new DateTime(year + 1, 1, 1), DateTimeKind.Utc) - offset;
+        var startBound = DateTime.SpecifyKind(new DateTime(year, 1, 1), DateTimeKind.Utc) - offset - TimeSpan.FromTicks(1);
+        var endBound = DateTime.SpecifyKind(new DateTime(year + 1, 1, 1), DateTimeKind.Utc) - offset - TimeSpan.FromTicks(1);
 
+        var availableYears = new HashSet<int>();
         var activeDates = new HashSet<DateTime>();
         var linesAddedByDay = new Dictionary<DateTime, int>();
         var hours = new int[24];
@@ -53,17 +49,19 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
 
         foreach (var (repository, commits) in data)
         {
-            result.PortfolioLinesStart += RepositoryTotals.TotalLinesAsOf(commits, startUtc.AddTicks(-1));
-            result.PortfolioLinesEnd += RepositoryTotals.TotalLinesAsOf(commits, endUtc.AddTicks(-1));
-            foreach (var (extension, lines) in RepositoryTotals.LinesByFileTypeAsOf(commits, startUtc.AddTicks(-1)))
-                startMix[extension] = startMix.GetValueOrDefault(extension) + lines;
-            foreach (var (extension, lines) in RepositoryTotals.LinesByFileTypeAsOf(commits, endUtc.AddTicks(-1)))
-                endMix[extension] = endMix.GetValueOrDefault(extension) + lines;
-
+            CommitLineCount? startSnapshot = null;
+            CommitLineCount? endSnapshot = null;
             var repositoryCommits = 0;
+
             foreach (var commit in commits)
             {
+                if (commit.CommitDate <= startBound && (startSnapshot is null || commit.CommitDate > startSnapshot.CommitDate))
+                    startSnapshot = commit;
+                if (commit.CommitDate <= endBound && (endSnapshot is null || commit.CommitDate > endSnapshot.CommitDate))
+                    endSnapshot = commit;
+
                 var local = commit.CommitDate + offset;
+                availableYears.Add(local.Year);
                 if (local.Year != year) continue;
 
                 repositoryCommits++;
@@ -79,6 +77,20 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
                 linesAddedByDay[local.Date] = linesAddedByDay.GetValueOrDefault(local.Date) + commit.ActivityLinesAdded;
             }
 
+            if (startSnapshot is not null)
+            {
+                result.PortfolioLinesStart += startSnapshot.TotalLines;
+                foreach (var (extension, lines) in startSnapshot.LinesByFileType)
+                    startMix[extension] = startMix.GetValueOrDefault(extension) + lines;
+            }
+
+            if (endSnapshot is not null)
+            {
+                result.PortfolioLinesEnd += endSnapshot.TotalLines;
+                foreach (var (extension, lines) in endSnapshot.LinesByFileType)
+                    endMix[extension] = endMix.GetValueOrDefault(extension) + lines;
+            }
+
             if (repositoryCommits == 0) continue;
             result.RepositoriesTouched++;
             result.Repositories.Add($"{repository.Owner}/{repository.Name}");
@@ -88,6 +100,8 @@ public sealed class GetYearInReviewQueryHandler(IRepositoryDataService repositor
                 result.TopRepositoryCommits = repositoryCommits;
             }
         }
+
+        result.AvailableYears = availableYears.OrderDescending().ToList();
 
         if (result.Commits == 0) return result;
 

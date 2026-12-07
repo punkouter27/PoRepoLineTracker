@@ -7,8 +7,8 @@ namespace PoRepoLineTracker.E2EAPI;
 /// E2E_BASE_URL (default http://localhost:5002).
 ///
 /// Every request routes through here so that "the app is not running" is reported as a skip
-/// rather than a failure: this tier is executed locally and against the Test environment, and CI
-/// does not run tests, so an unreachable instance is an expected state, not a defect.
+/// rather than a failure: this tier runs locally against a running instance (see docs/testing.md),
+/// so an unreachable instance is an expected state, not a defect.
 /// A real HTTP status — including a 401 — is always a result, never a skip.
 /// </summary>
 internal static class E2EApiClient

@@ -1,5 +1,4 @@
 using Serilog.Context;
-using System.Security.Claims;
 
 namespace PoRepoLineTracker.Api.Middleware;
 

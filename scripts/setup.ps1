@@ -83,7 +83,7 @@ if ($LASTEXITCODE -ne 0 -or -not $azAccount) {
     Write-Host "Not logged into Azure. Running 'az login'..." -ForegroundColor Yellow
     az login
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "WARNING: Azure login failed. Key Vault access will not work." -ForegroundColor Yellow
+        Write-Host "WARNING: Azure login failed. Key Vault and Azure Table Storage access will not work." -ForegroundColor Yellow
     }
 } else {
     Write-Host "OK: Logged in as $($azAccount.user.name) [subscription: $($azAccount.name)]" -ForegroundColor Green

@@ -120,7 +120,7 @@
     /// worker's cache, so this always reaches the server.
     /// </summary>
     private void Download(string? format) =>
-        Navigation.NavigateTo(format is null ? "/api/repositories/export" : $"/api/repositories/export?format={format}", forceLoad: true);
+        Navigation.NavigateTo(AppRoutes.ExportUrl(format), forceLoad: true);
 
     private async Task DeleteAccountAsync()
     {

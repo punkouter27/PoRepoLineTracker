@@ -197,11 +197,5 @@ module healthAvailabilityTest 'availability-test.bicep' = {
 }
 
 // Outputs
-@description('Name of the deployed Storage Account')
-output storageAccountName string = storageAccount.name
-
-@description('Application Insights connection string for telemetry')
-output appInsightsConnectionString string = appInsights.properties.ConnectionString
-
 @description('Public URL of the deployed Web App')
 output webAppUrl string = 'https://${webApp.properties.defaultHostName}'

@@ -18,32 +18,7 @@
    2. Dark mode is the device's: `prefers-color-scheme` only, no data-theme and no switch.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ─── App tokens, aliased to the Po standard ─────────────────────────────────
-   css/po-tokens.css holds the Po tokens and shell (this repo's own copy): light and dark follow the
-   device, one indigo accent, Inter for text and Space Grotesk for titles. This app's own variables are kept so
-   every rule that reads them still works, but each colour now resolves to a --po-* token instead of a literal, and
-   there is no data-theme any more: dark is prefers-color-scheme alone. */
-@font-face {
-    font-family: 'Material Symbols Outlined';
-    src: url('/_content/Radzen.Blazor/fonts/MaterialSymbolsOutlined.woff2') format('woff2');
-    font-weight: 100 700;
-    font-style: normal;
-    font-display: block;
-}
-
-.material-symbols-outlined {
-    font-family: 'Material Symbols Outlined';
-    font-weight: normal;
-    font-style: normal;
-    font-size: 20px;
-    line-height: 1;
-    display: inline-block;
-    white-space: nowrap;
-    word-wrap: normal;
-    direction: ltr;
-    -webkit-font-smoothing: antialiased;
-}
-
+/* ─── App tokens, aliased to the Po standard ───────────────────────────────── */
 :root {
     --primary-color: var(--po-accent);
     --primary-dark: var(--po-accent-hover);
@@ -171,36 +146,31 @@
 
 /* ─── Base ───────────────────────────────────────────────────────────────── */
 html, body {
-    font-family: var(--po-font);
-    background-color: var(--bg-primary);
-    color: var(--text-primary);
     margin: 0;
     padding: 0;
     line-height: 1.6;
-    font-size: var(--text-base);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
 
-/* `overflow-x: hidden` used to live on html/body. It did not fix overflow, it concealed it —
-   and concealed it from the E2E test that checks for horizontal scroll, so real overflow could
-   ship unnoticed. The two places that genuinely overflow (the wide data grids) now contain it
-   themselves via .u-scroll-x, and `min-width: 0` on the flex/grid parents lets children shrink
-   instead of forcing the page wider. */
+.po-error-panel {
+    margin: 1.5rem auto;
+    max-width: 40rem;
+    padding: 1rem 1.25rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--danger-color);
+    background: color-mix(in srgb, var(--danger-color) 10%, var(--bg-primary));
+}
 
-/* Shared horizontal-scroll container. Was duplicated verbatim as .rp-grid-scroll and
-   .cc-grid-scroll in two scoped stylesheets. */
+.po-error-actions {
+    margin-top: 0.75rem;
+}
+
 .u-scroll-x {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    /* Contain the scroll chaining so swiping a wide grid does not drag the page behind it. */
     overscroll-behavior-x: contain;
 }
-
-/* `.visually-hidden` was defined here and applied to nothing — every icon-only button in the app
-   names itself with `aria-label` or `title` instead, which is the reason it was never reached for.
-   A screen-reader-only utility that no element carries is a rule that cannot be observed to work,
-   so re-add it beside its first real use rather than keeping it warm. */
 
 #app {
     display: flex;
@@ -401,14 +371,6 @@ a:focus-visible {
        stacking-context wrangling needed the way a positioned pseudo-element would require. */
     background-color: var(--bg-secondary);
     background-image: radial-gradient(ellipse 60% 45% at 50% -10%, var(--ambient-glow), transparent 70%);
-    background-size: 140% 140%;
-    /* The glow is STATIC. It used to drift on a 22s `ambientPulse` loop across this element —
-       which is the whole content well, so the moving edge of the gradient swept the full width of
-       the page behind everything on it. On a light theme that edge reads as a pale band travelling
-       across the UI, and reported as "a white flash going through the component". A decoration
-       that large cannot move without competing with the content it sits behind, and nothing about
-       it carried information. The gradient itself is kept: it is the depth cue, and it costs
-       nothing once it stops animating. */
     transition: grid-column-start 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     container: appwell / inline-size;
     /* A column, so the version stamp after <main> drops to the bottom-right (po-tokens.css .po-version). */

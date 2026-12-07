@@ -26,7 +26,7 @@ public static class AppRoutes
     /// <summary>The yearly recap, plus "All time" and "Code health". Also answers <c>/insights/{year}</c>, <c>/insights/all</c> and <c>/insights/health</c>.</summary>
     public const string Insights = "/insights";
 
-    /// <summary>File counting, GitHub access and account controls.</summary>
+    /// <summary>File counting, exports, and account controls.</summary>
     public const string Settings = "/settings";
 
     /// <summary>The System status page (Po /diag contract). Works signed-out. Not in the sidebar.</summary>
@@ -45,6 +45,10 @@ public static class AppRoutes
 
     /// <summary>The detail page of one repository.</summary>
     public static string ForRepository(RepositoryId id) => $"/repositories/{id.Value}";
+
+    /// <summary>Browser download URL for the portfolio export (JSON by default, or <c>"csv"</c>).</summary>
+    public static string ExportUrl(string? format = null) =>
+        string.IsNullOrEmpty(format) ? "/api/repositories/export" : $"/api/repositories/export?format={format}";
 
     // ─── Query-only navigation ───────────────────────────────────────────────────────────────
 

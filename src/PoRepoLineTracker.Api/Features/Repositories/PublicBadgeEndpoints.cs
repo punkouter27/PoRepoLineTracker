@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Hybrid;
 
 namespace PoRepoLineTracker.Api.Features.Repositories;
@@ -94,7 +93,7 @@ public static class PublicBadgeEndpoints
             var repository = await data.GetRepositoryByIdAsync(repositoryId);
             if (repository is not { IsPublic: true }) return null;
 
-            var commits = (await data.GetCommitLineCountsByRepositoryIdAsync(repositoryId)).ToList();
+            var commits = await data.GetCommitLineCountsByRepositoryIdAsync(repositoryId);
             var newest = commits.MaxBy(c => c.CommitDate);
 
             // The memo only: computing a health report walks the whole clone, which is not
@@ -115,7 +114,7 @@ public static class PublicBadgeEndpoints
             }
 
             return new PublicCard(repository.Owner, repository.Name,
-                newest is null ? null : RepositoryTotals.LatestTotalLines(commits),
+                newest?.TotalLines,
                 score, grade, newest?.CommitDate);
         },
         new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(10), LocalCacheExpiration = TimeSpan.FromMinutes(10) });

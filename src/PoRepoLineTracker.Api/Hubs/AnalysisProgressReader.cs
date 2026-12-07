@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.SignalR;
-using PoRepoLineTracker.Api.Analysis;
 
 namespace PoRepoLineTracker.Api.Hubs;
 
@@ -40,7 +39,7 @@ public sealed class AnalysisProgressReader(
         }
     }
 
-    private async Task SendAsync(UserId userId, Shared.Models.AnalysisProgressDto frame, CancellationToken stoppingToken)
+    private async Task SendAsync(UserId userId, AnalysisProgressDto frame, CancellationToken stoppingToken)
     {
         try
         {

@@ -1,8 +1,6 @@
 using Azure;
 using Azure.Data.Tables;
 using Microsoft.Extensions.Caching.Hybrid;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 
 namespace PoRepoLineTracker.Api.Storage;
 
@@ -280,9 +278,16 @@ public class RepositoryDataService : IRepositoryDataService
 
     private async Task DeleteImportMarksAsync(RepositoryId repositoryId)
     {
-        foreach (var sha in await GetImportMarksAsync(repositoryId))
-            await _commitLineCountTableClient.DeleteEntityAsync(ImportPartition(repositoryId), sha, ETag.All);
-        await ForgetCommitsAsync(repositoryId);
+        var partition = ImportPartition(repositoryId);
+        var marks = await GetImportMarksAsync(repositoryId);
+        foreach (var batch in marks.Chunk(100))
+        {
+            await _commitLineCountTableClient.SubmitTransactionAsync(
+                batch.Select(sha => new TableTransactionAction(
+                    TableTransactionActionType.Delete,
+                    new TableEntity(partition, sha),
+                    ETag.All)));
+        }
     }
 
     public async Task DeleteRepositoryAsync(RepositoryId repositoryId)

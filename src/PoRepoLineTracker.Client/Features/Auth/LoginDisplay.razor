@@ -1,5 +1,3 @@
-@using Microsoft.AspNetCore.Components.Authorization
-@using PoRepoLineTracker.Client.Services
 @inject ApiAuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -16,7 +14,6 @@
                 <span class="po-header__email" title="@Identity">@Identity</span>
             </Template>
             <ChildContent>
-                <RadzenProfileMenuItem Text="Settings" Icon="tune" Value="settings" />
                 <RadzenProfileMenuItem Text="Download my data (JSON)" Icon="download" Value="export" />
                 <RadzenProfileMenuItem Text="Sign out" Icon="logout" Value="signout" />
             </ChildContent>
@@ -34,9 +31,8 @@
     {
         switch (item.Value)
         {
-            case "settings": Navigation.NavigateTo(AppRoutes.Settings); break;
             // A full navigation: the endpoint answers with Content-Disposition: attachment, so the page stays put.
-            case "export": Navigation.NavigateTo("/api/repositories/export", forceLoad: true); break;
+            case "export": Navigation.NavigateTo(AppRoutes.ExportUrl(), forceLoad: true); break;
             case "signout": await AccountMenu.SignOutAsync(JS, Navigation); break;
         }
     }

@@ -28,9 +28,6 @@ public static class ConfigKeys
 
         /// <summary>Per-commit code-health memo. See CodeHealthSnapshotEntity for why it is keyed on the SHA.</summary>
         public const string CodeHealthSnapshotTableName = "AzureTableStorage:CodeHealthSnapshotTableName";
-
-        /// <summary>Aspire/.NET-style connection string, used as a fallback for the above.</summary>
-        public const string TablesConnectionString = "ConnectionStrings:tables";
     }
 
     /// <summary>GitHub OAuth credentials and API access.</summary>

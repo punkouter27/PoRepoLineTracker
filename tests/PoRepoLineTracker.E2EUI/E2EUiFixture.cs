@@ -8,8 +8,7 @@ namespace PoRepoLineTracker.E2EUI;
 /// gets its own context and page.
 ///
 /// Both "Playwright browsers are not installed" and "no app instance is reachable" are reported
-/// as skips, never failures: this tier runs locally and against the Test environment, and CI does
-/// not execute tests.
+/// as skips, never failures: this tier runs locally against a running instance (see docs/testing.md).
 /// </summary>
 public sealed class E2EUiFixture : IAsyncLifetime
 {
@@ -65,7 +64,7 @@ public sealed class E2EUiFixture : IAsyncLifetime
     /// </summary>
     /// <remarks>30 s for the document load: on a busy machine a cold WASM boot over the dev
     /// certificate overran the old 10 s and the run reported a timeout, not a defect.</remarks>
-    public async Task<IPage> OpenAsync(ViewportSize viewport, string path = "/")
+    public async Task<IPage> OpenAsync(ViewportSize viewport, string path = "/", ColorScheme? colorScheme = null)
     {
         Skip.If(Browser is null, "Playwright browser unavailable — run playwright.ps1 install.");
 
@@ -73,7 +72,8 @@ public sealed class E2EUiFixture : IAsyncLifetime
         {
             ViewportSize = viewport,
             // The local instance uses the ASP.NET dev certificate, which the browser does not trust.
-            IgnoreHTTPSErrors = true
+            IgnoreHTTPSErrors = true,
+            ColorScheme = colorScheme
         });
         var page = await context.NewPageAsync();
         try
@@ -99,7 +99,7 @@ public sealed class E2EUiFixture : IAsyncLifetime
     /// without this, which is why the existing suite only ever exercised /login.
     /// </para>
     /// </summary>
-    public async Task<IPage> OpenAuthenticatedAsync(ViewportSize viewport, string path = "/", string? colorScheme = null, string? fakeUser = null)
+    public async Task<IPage> OpenAuthenticatedAsync(ViewportSize viewport, string path = "/", string? fakeUser = null)
     {
         Skip.If(Browser is null, "Playwright browser unavailable — run playwright.ps1 install.");
 
@@ -107,12 +107,6 @@ public sealed class E2EUiFixture : IAsyncLifetime
         {
             ViewportSize = viewport,
             IgnoreHTTPSErrors = true,
-            ColorScheme = colorScheme switch
-            {
-                "dark" => ColorScheme.Dark,
-                "light" => ColorScheme.Light,
-                _ => null
-            },
             ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Fake-User"] = fakeUser ?? FakeUser }
         });
 

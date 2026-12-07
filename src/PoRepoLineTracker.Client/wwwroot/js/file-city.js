@@ -1,3 +1,5 @@
+import { cube, sub, norm, cross, dot, perspective, lookAt, multiply, program } from './gl-utils.js';
+
 // Repository detail: the repository as a city. One tower per file (the largest 1500), height by
 // code lines (square-root scale, so one huge file does not flatten the rest), colour by commits in
 // the page's range, cool to hot. Towers are grouped into districts, one per top-level directory,
@@ -105,64 +107,6 @@ void main(){
     o = vec4(cool * a, a);
 }`;
 
-// 36 vertices of a unit cube with its foot on y = 0, interleaved position + normal. All six
-// faces: a toppled tower shows its underside.
-function cube() {
-    const faces = [
-        [[1, 0, 0], [[.5, 0, -.5], [.5, 1, -.5], [.5, 1, .5], [.5, 0, .5]]],
-        [[-1, 0, 0], [[-.5, 0, .5], [-.5, 1, .5], [-.5, 1, -.5], [-.5, 0, -.5]]],
-        [[0, 1, 0], [[-.5, 1, -.5], [-.5, 1, .5], [.5, 1, .5], [.5, 1, -.5]]],
-        [[0, -1, 0], [[-.5, 0, .5], [-.5, 0, -.5], [.5, 0, -.5], [.5, 0, .5]]],
-        [[0, 0, 1], [[.5, 0, .5], [.5, 1, .5], [-.5, 1, .5], [-.5, 0, .5]]],
-        [[0, 0, -1], [[-.5, 0, -.5], [-.5, 1, -.5], [.5, 1, -.5], [.5, 0, -.5]]]
-    ];
-    const out = [];
-    for (const [n, q] of faces) for (const i of [0, 1, 2, 0, 2, 3]) out.push(...q[i], ...n);
-    return new Float32Array(out);
-}
-
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const norm = v => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-function perspective(fov, aspect, near, far) {
-    const f = 1 / Math.tan(fov / 2), r = 1 / (near - far);
-    return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * r, -1, 0, 0, 2 * far * near * r, 0];
-}
-
-function lookAt(eye, at) {
-    const z = norm(sub(eye, at)), x = norm(cross([0, 1, 0], z)), y = cross(z, x);
-    return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1];
-}
-
-function multiply(a, b) {
-    const out = new Array(16);
-    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-        let s = 0;
-        for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-        out[c * 4 + r] = s;
-    }
-    return out;
-}
-
-function program(gl, vertex, fragment) {
-    const p = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, source);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-        gl.attachShader(p, s);
-    }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {};
-    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
-    return { p, u };
-}
-
 const GAP = 1.6, WIDTH = 0.78, MAX_H = 12.25;
 
 // Towers on a unit grid, a square-ish block per top-level directory, blocks shelf-packed (tallest
@@ -204,13 +148,12 @@ function layout(paths, lines, churn) {
                 x: d.x + (j % d.cols) + 0.5 - ox,
                 z: d.z + Math.floor(j / d.cols) + 0.5 - oz,
                 h: 0.25 + (MAX_H - 0.25) * Math.sqrt(lines[f] / maxLines),
-                heat: churn[f] > 0 ? 0.15 + 0.85 * Math.sqrt(churn[f] / Math.max(1, maxChurn)) : 0,
-                district: d.name
+                heat: churn[f] > 0 ? 0.15 + 0.85 * Math.sqrt(churn[f] / Math.max(1, maxChurn)) : 0
             };
         });
         plates.push({ x: d.x + d.cols / 2 - ox, z: d.z + d.rows / 2 - oz, sx: d.cols + 0.5, sz: d.rows + 0.5 });
     }
-    return { towers, plates, districts: districts.length, size: Math.max(width, depth) };
+    return { towers, plates, size: Math.max(width, depth) };
 }
 
 // app.css's --series-6, --series-1 and --series-2 (the card's legend draws the same ramp).
@@ -257,7 +200,7 @@ export function mount(canvas, paths, lines, churn, tip) {
         const vao = gl.createVertexArray();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-        gl.bufferData(gl.ARRAY_BUFFER, cube(), gl.STATIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, cube(true), gl.STATIC_DRAW);
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
         gl.enableVertexAttribArray(1);
@@ -414,7 +357,7 @@ export function mount(canvas, paths, lines, churn, tip) {
         canvas.addEventListener('pointerleave', onLeave);
 
         // The collapse's worker: started by prepare() or collapse(), whichever comes first, and
-        // reused; ready settles once Rapier's WASM is instantiated (or the worker failed).
+        // reused; ready settles once the worker initializes (or fails).
         let worker = null, ready = null, onWorker = null;
         const startWorker = () => {
             if (ready) return ready;

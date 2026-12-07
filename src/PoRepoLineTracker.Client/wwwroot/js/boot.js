@@ -79,11 +79,29 @@ function soundOn() {
     try { return localStorage.getItem('porepolinetracker:sound') === 'on'; } catch (e) { return false; }
 }
 
+var _loadedScripts = {};
+function loadOptionalScript(src, onLoad) {
+    if (_loadedScripts[src]) {
+        if (onLoad) onLoad();
+        return;
+    }
+    var script = document.createElement('script');
+    script.src = src;
+    script.defer = true;
+    script.onload = function () {
+        _loadedScripts[src] = true;
+        if (onLoad) onLoad();
+    };
+    document.head.appendChild(script);
+}
+
 function setSound(on) {
     try { localStorage.setItem('porepolinetracker:sound', on ? 'on' : 'off'); } catch (e) { }
-    // Called from the toggle's click: a context created or resumed inside a user gesture
-    // is one the browser's autoplay policy lets play later, when an analysis finishes.
-    if (on && window.playCue) playCue('done');
+    // Called from the toggle's click: load fx.js on demand if it was skipped on cold load.
+    if (on) {
+        if (window.playCue) playCue('done');
+        else loadOptionalScript('js/fx.js', function () { if (window.playCue) playCue('done'); });
+    }
 }
 
 // Holds the scroll position across one query-only navigation (AppRoutes.ReplaceQueryAsync).
@@ -187,6 +205,16 @@ function isStandalone() {
     return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
         || window.navigator.standalone === true;
 }
+
+// Load opt-in effects scripts only when the user has enabled them (both default to OFF).
+function bootOptionalEffects() {
+    try {
+        if (localStorage.getItem('porepolinetracker:backdrop') === 'on') loadOptionalScript('js/backdrop.js');
+        if (localStorage.getItem('porepolinetracker:fx') === 'on' || soundOn()) loadOptionalScript('js/fx.js');
+    } catch (e) { }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootOptionalEffects);
+else bootOptionalEffects();
 
 // Registered on load rather than immediately: installing a worker competes with
 // the framework download for connections, and the shell it caches is the one

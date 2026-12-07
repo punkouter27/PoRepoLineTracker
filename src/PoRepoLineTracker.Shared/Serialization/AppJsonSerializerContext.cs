@@ -34,46 +34,26 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(UserPreferences))]
 
 // ─── Repository / chart DTOs ────────────────────────────────────────────────────────────────
-[JsonSerializable(typeof(GitHubUserRepositoryDto))]
 [JsonSerializable(typeof(List<GitHubUserRepositoryDto>))]
-[JsonSerializable(typeof(CommitOutlierDto))]
-[JsonSerializable(typeof(BulkRepositoryDto))]
 [JsonSerializable(typeof(List<BulkRepositoryDto>))]
 [JsonSerializable(typeof(IEnumerable<BulkRepositoryDto>))]
 [JsonSerializable(typeof(BulkAddResult))]
 [JsonSerializable(typeof(ReanalyzeAllResult))]
-[JsonSerializable(typeof(DailyLineCountDto))]
 [JsonSerializable(typeof(List<DailyLineCountDto>))]
-[JsonSerializable(typeof(RepositoryLineCountHistoryDto))]
 [JsonSerializable(typeof(List<RepositoryLineCountHistoryDto>))]
-[JsonSerializable(typeof(FileExtensionPercentageDto))]
 [JsonSerializable(typeof(List<FileExtensionPercentageDto>))]
 [JsonSerializable(typeof(List<SimilarRepositoryDto>))]
 
 // ─── Portfolio insights ─────────────────────────────────────────────────────────────────────
 [JsonSerializable(typeof(PortfolioInsightsDto))]
-[JsonSerializable(typeof(RepositoryMovementDto))]
-[JsonSerializable(typeof(LanguageShareDto))]
-[JsonSerializable(typeof(ActivityDayDto))]
-[JsonSerializable(typeof(PortfolioTrendPointDto))]
-[JsonSerializable(typeof(LanguageDriftDto))]
 
 // ─── Code health report ─────────────────────────────────────────────────────────────────────
 [JsonSerializable(typeof(CodeHealthDto))]
-[JsonSerializable(typeof(CodeHealthFactorDto))]
-[JsonSerializable(typeof(CodeHealthFileDto))]
-[JsonSerializable(typeof(CodeHealthLanguageDto))]
-[JsonSerializable(typeof(CodeMetricsReportDto))]
-[JsonSerializable(typeof(CodeMetricsMemberDto))]
-[JsonSerializable(typeof(CodeHealthSummaryDto))]
 [JsonSerializable(typeof(List<CodeHealthSummaryDto>))]
 [JsonSerializable(typeof(CodeHealthTrendDto))]
-[JsonSerializable(typeof(CodeHealthTrendPointDto))]
 
 // ─── Contributor DTOs ────────────────────────────────────────────────────────────────────────
-[JsonSerializable(typeof(ContributorStatsDto))]
 [JsonSerializable(typeof(List<ContributorStatsDto>))]
-[JsonSerializable(typeof(DailyContributorStatsDto))]
 
 // ─── Progress, auth, diagnostics, upload, antiforgery ───────────────────────────────────────
 [JsonSerializable(typeof(AnalysisProgressDto))]
@@ -81,19 +61,14 @@ namespace PoRepoLineTracker.Shared.Serialization;
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(DiagReportDto))]
 [JsonSerializable(typeof(AntiforgeryTokenResponse))]
-[JsonSerializable(typeof(PunchcardItemDto))]
 [JsonSerializable(typeof(List<PunchcardItemDto>))]
-[JsonSerializable(typeof(PortfolioExportRowDto))]
 [JsonSerializable(typeof(List<PortfolioExportRowDto>))]
 [JsonSerializable(typeof(AccountDeletedDto))]
 [JsonSerializable(typeof(RepositoryVisibilityDto))]
 [JsonSerializable(typeof(CommitImportMarkDto))]
 [JsonSerializable(typeof(YearInReviewDto))]
 [JsonSerializable(typeof(HotspotsDto))]
-[JsonSerializable(typeof(HotspotFileDto))]
 [JsonSerializable(typeof(PullRequestMetricsDto))]
-[JsonSerializable(typeof(OpenPullRequestDto))]
-[JsonSerializable(typeof(PullRequestWeekDto))]
 [JsonSerializable(typeof(CoChangeGraphDto))]
 [JsonSerializable(typeof(DigestSettingsDto))]
 

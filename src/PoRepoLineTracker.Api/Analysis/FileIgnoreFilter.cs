@@ -1,9 +1,4 @@
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.FileSystemGlobbing;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace PoRepoLineTracker.Api.Analysis;
@@ -13,7 +8,7 @@ namespace PoRepoLineTracker.Api.Analysis;
 /// Consumed directly by <see cref="GitHubService"/> — the interface it used to sit behind had a
 /// single implementation, a single injection site, and was never substituted in a test.
 /// </summary>
-public class FileIgnoreFilter
+public partial class FileIgnoreFilter
 {
     private readonly ILogger<FileIgnoreFilter> _logger;
 
@@ -95,16 +90,17 @@ public class FileIgnoreFilter
     // jquery.js, jquery-3.7.1.js, jquery.validate.unobtrusive.js, bootstrap.bundle.js,
     // bootstrap-grid.css: the library's own file names, which the old substring rule was after.
     // Anchored at the start of the name, so StorageBootstrap.cs and fxBootstrap.js are untouched.
-    private static readonly Regex VendoredLibraryFile =
-        new(@"^(jquery|bootstrap)([.-][a-z0-9.-]*)?\.(js|css)$", RegexOptions.Compiled);
+    [GeneratedRegex(@"^(jquery|bootstrap)([.-][a-z0-9.-]*)?\.(js|css)$")]
+    private static partial Regex VendoredLibraryFile();
 
-    private static readonly Regex NumberedMigrationFile = new(@"^\d{4,}_", RegexOptions.Compiled);
+    [GeneratedRegex(@"^\d{4,}_")]
+    private static partial Regex NumberedMigrationFile();
 
     private static bool IsGeneratedMigration(string nameLower, string normalizedPath)
     {
         var path = "/" + normalizedPath;
         var inMigrations = path.Contains(MigrationFolder, StringComparison.Ordinal);
-        return inMigrations && (NumberedMigrationFile.IsMatch(nameLower) || nameLower.EndsWith("modelsnapshot.cs", StringComparison.Ordinal));
+        return inMigrations && (NumberedMigrationFile().IsMatch(nameLower) || nameLower.EndsWith("modelsnapshot.cs", StringComparison.Ordinal));
     }
     private static readonly string[] GeneratedPathFragments =
     [
@@ -120,8 +116,8 @@ public class FileIgnoreFilter
     // of where in the tree it sits — see FileIgnoreFilterTests for the case this was added for
     // (a repo vendoring com.unity.ml-agents under a custom "Training/" folder rather than Unity's
     // standard Packages/ directory, where it would have already been caught by name).
-    private static readonly Regex ReverseDomainPackageDirectory =
-        new(@"(^|/)com\.[a-z0-9_-]+\.[a-z0-9_.-]+(/|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    [GeneratedRegex(@"(^|/)com\.[a-z0-9_-]+\.[a-z0-9_.-]+(/|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ReverseDomainPackageDirectory();
 
     // ─── Embedded repository roots ───────────────────────────────────────────────────────────
     //
@@ -234,7 +230,7 @@ public class FileIgnoreFilter
             return true;
         }
 
-        if (IsBundledAssetFile(nameLower) || VendoredLibraryFile.IsMatch(nameLower))
+        if (IsBundledAssetFile(nameLower) || VendoredLibraryFile().IsMatch(nameLower))
         {
             _logger.LogDebug("Ignoring bundled asset file: {FileName}", fileName);
             return true;
@@ -302,7 +298,7 @@ public class FileIgnoreFilter
         }
 
         shouldIgnore = shouldIgnore || GeneratedPathFragments.Any(normalized.Contains);
-        shouldIgnore = shouldIgnore || ReverseDomainPackageDirectory.IsMatch(normalized);
+        shouldIgnore = shouldIgnore || ReverseDomainPackageDirectory().IsMatch(normalized);
         shouldIgnore = shouldIgnore || IsRootOnlyIgnoredDirectory(normalized);
 
         if (shouldIgnore)

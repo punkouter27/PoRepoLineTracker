@@ -1,9 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Threading;
-using System;
-
 namespace PoRepoLineTracker.Api.Features.Repositories;
 
 public record GetFileExtensionPercentagesQuery(RepositoryId RepositoryId);
@@ -17,14 +11,14 @@ public class GetFileExtensionPercentagesQueryHandler
         _repositoryDataService = repositoryDataService;
     }
 
-    public async Task<IEnumerable<FileExtensionPercentageDto>> Handle(GetFileExtensionPercentagesQuery request, CancellationToken cancellationToken = default)
+    public async Task<List<FileExtensionPercentageDto>> Handle(GetFileExtensionPercentagesQuery request, CancellationToken cancellationToken = default)
     {
         // Get commit line counts for the repository
         var commitLineCounts = await _repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(request.RepositoryId);
 
         if (!commitLineCounts.Any())
         {
-            return Enumerable.Empty<FileExtensionPercentageDto>();
+            return [];
         }
 
         // Aggregate line counts by file extension

@@ -253,7 +253,7 @@ public static class InfrastructureServiceExtensions
             return new Azure.Data.Tables.TableServiceClient(new Uri(storageEndpoint), new DefaultAzureCredential());
         }
 
-        var connStr = config[ConfigKeys.AzureTableStorage.ConnectionString] ?? config[ConfigKeys.AzureTableStorage.TablesConnectionString];
+        var connStr = config[ConfigKeys.AzureTableStorage.ConnectionString];
         if (!string.IsNullOrWhiteSpace(connStr))
         {
             if (IsEmulatorStorageSetting(connStr))
@@ -277,8 +277,24 @@ public static class InfrastructureServiceExtensions
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.IsLoopback)
             return true;
 
-        return value.Contains("127.0.0.1:10002", StringComparison.OrdinalIgnoreCase)
-            || value.Contains("localhost:10002", StringComparison.OrdinalIgnoreCase);
+        // Parse endpoint segments inside Azure Storage connection strings (e.g. TableEndpoint=http://127.0.0.1:10002/...)
+        foreach (var part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var eq = part.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = part[..eq].Trim();
+            if (!key.Equals("TableEndpoint", StringComparison.OrdinalIgnoreCase)
+                && !key.Equals("BlobEndpoint", StringComparison.OrdinalIgnoreCase)
+                && !key.Equals("QueueEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (Uri.TryCreate(part[(eq + 1)..].Trim(), UriKind.Absolute, out var endpointUri) && endpointUri.IsLoopback)
+                return true;
+        }
+
+        return false;
     }
 }
 

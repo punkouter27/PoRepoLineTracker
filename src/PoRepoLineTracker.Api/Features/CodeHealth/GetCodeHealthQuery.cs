@@ -1,11 +1,9 @@
-using Microsoft.Extensions.Logging;
-
 namespace PoRepoLineTracker.Api.Features.CodeHealth;
 
 /// <summary>
 /// Measures one repository's source at its most recent analysed commit.
 /// </summary>
-public record GetCodeHealthQuery(RepositoryId RepositoryId);
+public record GetCodeHealthQuery(RepositoryId RepositoryId, GitHubRepository? Repository = null);
 
 /// <summary>
 /// <para><b>Why this reads the working clone rather than stored data.</b> Every other query in the
@@ -33,13 +31,22 @@ public sealed class GetCodeHealthQueryHandler(
 {
     public async Task<CodeHealthDto?> Handle(GetCodeHealthQuery request, CancellationToken cancellationToken = default)
     {
-        var repository = await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
+        var repository = request.Repository ?? await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
         if (repository is null) return null;
 
-        var commits = (await repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(request.RepositoryId)).ToList();
+        return await Handle(repository, preferences: null, cancellationToken);
+    }
+
+    internal async Task<CodeHealthDto?> Handle(
+        GitHubRepository repository,
+        UserPreferences? preferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        var repositoryId = repository.Id;
+        var commits = (await repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(repositoryId)).ToList();
         if (commits.Count == 0)
         {
-            logger.LogInformation("Code health for {RepositoryId}: no analysed commits", request.RepositoryId);
+            logger.LogInformation("Code health for {RepositoryId}: no analysed commits", repositoryId);
             return null;
         }
 
@@ -51,7 +58,7 @@ public sealed class GetCodeHealthQueryHandler(
         // the counting rules (CountingRules.Signature), so a SHA already scored under the current
         // rules is answered from storage without walking the tree — which is also the only way
         // this works on a host whose clone has been recycled away.
-        var preferences = await CountingRules.PreferencesForAsync(userPreferencesService, repository);
+        preferences ??= await CountingRules.PreferencesForAsync(userPreferencesService, repository);
         var rulesKey = CountingRules.Signature(preferences);
         var repositoryPath = gitHubService.ResolveRepositoryPath(repository.LocalPath);
 
@@ -63,13 +70,13 @@ public sealed class GetCodeHealthQueryHandler(
 
         // A memo measured under other rules or settings is only re-measured when it can be: with
         // no clone, the older figure is still better than none.
-        var memo = await snapshotStore.GetByRepositoryAsync(request.RepositoryId);
+        var memo = await snapshotStore.GetByRepositoryAsync(repositoryId);
         if (memo.TryGetValue(newest.CommitSha, out var cached)
             && (cached.RulesKey == rulesKey || !hasClone)
             && CodeHealthSnapshotSerializer.TryRead(cached.ReportJson, out var cachedReport))
         {
             logger.LogInformation("Code health for {RepositoryId} served from the memo at {Sha}",
-                request.RepositoryId, cached.CommitSha);
+                repositoryId, cached.CommitSha);
             return cachedReport;
         }
 
@@ -92,7 +99,7 @@ public sealed class GetCodeHealthQueryHandler(
         report.CommitDate = newest.CommitDate;
 
         if (hasClone)
-            await snapshotStore.SaveAsync(CodeHealthSnapshotSerializer.ToEntity(request.RepositoryId, newest.CommitSha, report, rulesKey));
+            await snapshotStore.SaveAsync(CodeHealthSnapshotSerializer.ToEntity(repositoryId, newest.CommitSha, report, rulesKey));
 
         logger.LogInformation(
             "Code health for {Owner}/{Name}: {Score} ({Grade}) over {Files} files, "

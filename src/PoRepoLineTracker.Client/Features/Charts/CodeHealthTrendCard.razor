@@ -1,10 +1,5 @@
 @inject RepoApiClient Api
 @inject ILogger<CodeHealthTrendCard> Logger
-@using PoRepoLineTracker.Shared.Models.Dtos
-@using PoRepoLineTracker.Shared.Domain
-@using PoRepoLineTracker.Shared.Serialization
-@using Radzen
-@using Radzen.Blazor
 
 @* The repository's health over its whole history, month by month.
 
@@ -35,24 +30,24 @@
             </div>
 
             <RadzenButton Text="@(_trend is null ? "Chart it" : "Refresh")"
-                          Icon="@(_isLoading ? "hourglass_top" : "timeline")"
+                          Icon="@(_load.IsLoading ? "hourglass_top" : "timeline")"
                           ButtonStyle="ButtonStyle.Secondary"
                           Variant="Variant.Outlined"
                           Size="ButtonSize.Small"
-                          Disabled="@_isLoading"
+                          Disabled="@_load.IsLoading"
                           Click="@LoadAsync" />
         </div>
 
-        @if (_isLoading)
+        @if (_load.IsLoading)
         {
             <RadzenText TextStyle="TextStyle.Caption" class="trend__note">
                 Measuring each month's commit. The first run does the work; later ones read the stored results.
             </RadzenText>
             <RadzenSkeleton Height="220px" />
         }
-        else if (!string.IsNullOrEmpty(_message))
+        else if (!string.IsNullOrEmpty(_load.Error))
         {
-            <RadzenText TextStyle="TextStyle.Body2" class="trend__message">@_message</RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2" class="trend__message">@_load.Error</RadzenText>
         }
         else if (_trend is { Points.Count: > 1 } trend)
         {
@@ -131,8 +126,7 @@
     [Parameter, EditorRequired] public RepositoryId RepositoryId { get; set; }
 
     private CodeHealthTrendDto? _trend;
-    private bool _isLoading;
-    private string? _message;
+    private readonly CardLoad _load = new();
 
     private RepositoryId? _loadedFor;
 
@@ -145,31 +139,9 @@
         return LoadAsync();
     }
 
-    private async Task LoadAsync()
+    private Task LoadAsync() => _load.RunAsync(async () =>
     {
-        _isLoading = true;
-        _message = null;
-        StateHasChanged();
-
-        try
-        {
-            _trend = await Api.GetCodeHealthTrendAsync(RepositoryId);
-
-            // A 404 here means "no analysed commits", which is a state rather than a failure.
-            _trend ??= new CodeHealthTrendDto();
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            _trend = new CodeHealthTrendDto();
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Failed to load code health trend for {RepositoryId}", RepositoryId);
-            _message = "Could not load the trend. Try again in a moment.";
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
+        // A 404 here means "no analysed commits", which is a state rather than a failure.
+        _trend = await Api.GetCodeHealthTrendAsync(RepositoryId) ?? new CodeHealthTrendDto();
+    }, "Could not load the trend", Logger, onNotFound: () => _trend = new CodeHealthTrendDto());
 }

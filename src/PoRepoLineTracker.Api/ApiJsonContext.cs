@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
-using PoRepoLineTracker.Api.Analysis;
 using PoRepoLineTracker.Api.Features.Repositories;
 
 namespace PoRepoLineTracker.Api;

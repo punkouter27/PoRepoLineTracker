@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Logging;
 
 namespace PoRepoLineTracker.Api.Analysis;
 
@@ -11,7 +10,7 @@ namespace PoRepoLineTracker.Api.Analysis;
 /// Consumed directly by <see cref="GitHubService"/> — the interface it used to sit behind
 /// had one implementation, one injection site, and no test ever substituted it.
 /// </summary>
-public class GitClient
+public partial class GitClient
 {
     private readonly ILogger<GitClient> _logger;
 
@@ -422,8 +421,10 @@ public class GitClient
         }
     }
 
+    [GeneratedRegex(@"https?://[^:@\s]+:[^@\s]+@", RegexOptions.IgnoreCase)]
+    private static partial Regex CredentialUrlPattern();
+
     /// <summary>Redacts any https://user:password@ patterns to prevent leaking access tokens in logs.</summary>
     private static string RedactCredentials(string text)
-        => Regex.Replace(text, @"https?://[^:@\s]+:[^@\s]+@", "https://[REDACTED]@",
-            RegexOptions.IgnoreCase);
+        => CredentialUrlPattern().Replace(text, "https://[REDACTED]@");
 }

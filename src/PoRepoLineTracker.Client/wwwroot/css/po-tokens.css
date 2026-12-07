@@ -54,7 +54,6 @@
   --po-text-md: 1rem;
   --po-text-lg: 1.25rem;
   --po-text-xl: 1.5rem;
-  --po-text-2xl: 2rem;
 
   /* space, shape, depth */
   --po-space-1: 4px;
@@ -62,14 +61,12 @@
   --po-space-3: 12px;
   --po-space-4: 16px;
   --po-space-5: 24px;
-  --po-space-6: 32px;
   --po-radius-sm: 6px;
   --po-radius: 10px;
   --po-radius-pill: 999px;
   --po-shadow: 0 1px 2px rgb(16 20 38 / 6%), 0 4px 16px rgb(16 20 38 / 6%);
   --po-header-h: 56px;
   --po-z-header: 100;
-  --po-z-stamp: 1000;
 
   /* Radzen bridge: apps that use Radzen inherit the accent and status colours. */
   --rz-primary: var(--po-accent);
@@ -88,7 +85,6 @@
 
   /* Fills that carry a white label in both themes, so they stay dark in both. */
   --po-info-fill: #0e7490;
-  --po-danger-fill: #b32121;
 
   /* The Year in Review hero banner (white text on it in both themes). */
   --po-hero-gradient: linear-gradient(135deg, #4c1d95 0%, #6750a4 55%, #c02d76 100%);
@@ -153,7 +149,7 @@ body {
   font-size: var(--po-text-md);
   line-height: 1.5;
 }
-h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -0.01em; }
+h1, h2, h3 { font-family: var(--po-font-display); letter-spacing: -0.01em; }
 :focus-visible { outline: 2px solid var(--po-focus); outline-offset: 2px; }
 
 /* ── Shell: header (title upper-left; email + settings upper-right). Shown signed in AND out. ── */
@@ -216,7 +212,6 @@ h1, h2, h3, .po-display { font-family: var(--po-font-display); letter-spacing: -
   text-decoration: none;
 }
 .po-header__settings:hover { border-color: var(--po-accent); color: var(--po-accent); }
-.po-header__settings svg { width: 20px; height: 20px; }
 
 /* The one Sign in button (header, every page). */
 .po-link-btn {

@@ -53,9 +53,29 @@ public static partial class RepositorySimilarity
     public static List<float[]> Vectorize(IReadOnlyList<string> texts)
     {
         var counts = texts.Select(t => Tokenize(t).CountBy(w => w).ToDictionary()).ToList();
-        var vocabulary = counts.SelectMany(c => c.Keys).Distinct().Select((w, i) => (w, i)).ToDictionary(x => x.w, x => x.i);
-        var documentFrequency = new int[vocabulary.Count];
-        foreach (var word in counts.SelectMany(c => c.Keys)) documentFrequency[vocabulary[word]]++;
+        var vocabulary = new Dictionary<string, int>();
+        var documentFrequency = new List<int>();
+        foreach (var doc in counts)
+        {
+            foreach (var word in doc.Keys)
+            {
+                if (!vocabulary.TryGetValue(word, out var idx))
+                {
+                    idx = vocabulary.Count;
+                    vocabulary[word] = idx;
+                    documentFrequency.Add(1);
+                }
+                else
+                {
+                    documentFrequency[idx]++;
+                }
+            }
+        }
+
+        var idf = new double[vocabulary.Count];
+        var docCountPlusOne = 1.0 + texts.Count;
+        for (var i = 0; i < idf.Length; i++)
+            idf[i] = Math.Log(docCountPlusOne / (1.0 + documentFrequency[i]));
 
         return counts.Select(c =>
         {
@@ -63,8 +83,7 @@ public static partial class RepositorySimilarity
             foreach (var (word, n) in c)
             {
                 var i = vocabulary[word];
-                var idf = Math.Log((1.0 + texts.Count) / (1.0 + documentFrequency[i]));
-                vector[i] = (float)((1 + Math.Log(n)) * idf);
+                vector[i] = (float)((1 + Math.Log(n)) * idf[i]);
             }
             return vector;
         }).ToList();

@@ -195,56 +195,65 @@ public sealed class AnalysisQueue(
 
         var dataService = scope.ServiceProvider.GetRequiredService<IRepositoryDataService>();
 
-        // Still inside the pending window, so no other write to the row can interleave.
-        await EnsureWebhookAsync(scope.ServiceProvider, dataService, command.RepositoryId, stoppingToken);
+        // One fresh read after the handler's last row write, shared by webhook registration and
+        // clearing the queued stamp. Still inside the pending window, so no other write interleaves.
+        GitHubRepository? repository = null;
+        try
+        {
+            repository = await dataService.GetRepositoryByIdAsync(command.RepositoryId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Post-analysis row read failed for repository {RepositoryId}", command.RepositoryId);
+        }
 
-        // Clear the stamp BEFORE releasing the pending slot: in the other order a re-analysis
-        // queued in between would have its fresh stamp wiped.
-        await ClearQueuedStampAsync(dataService, command.RepositoryId);
+        if (repository is not null)
+        {
+            await EnsureWebhookAsync(scope.ServiceProvider, dataService, repository, stoppingToken);
+
+            // Clear the stamp BEFORE releasing the pending slot: in the other order a re-analysis
+            // queued in between would have its fresh stamp wiped.
+            await ClearQueuedStampAsync(dataService, repository);
+        }
+
         _pending.TryRemove(command.RepositoryId, out _);
 
         if (_runAgain.TryRemove(command.RepositoryId, out _))
             Write(new AnalyzeRepositoryCommitsCommand(command.RepositoryId));
     }
 
-    /// <summary>A fresh read, after the handler's last row write. Only for a run that succeeded:
-    /// a failed one (revoked token, deleted repository) would only be refused by GitHub too.</summary>
-    private async Task EnsureWebhookAsync(IServiceProvider services, IRepositoryDataService dataService, RepositoryId repositoryId, CancellationToken stoppingToken)
+    /// <summary>Only for a run that succeeded: a failed one (revoked token, deleted repository) would only be refused by GitHub too.</summary>
+    private async Task EnsureWebhookAsync(IServiceProvider services, IRepositoryDataService dataService, GitHubRepository repository, CancellationToken stoppingToken)
     {
         var webhooks = services.GetRequiredService<RepositoryWebhooks>();
-        if (!webhooks.Enabled) return;
+        if (!webhooks.Enabled || repository is not { LastAnalysisError: null, WebhookId: null }) return;
 
         try
         {
-            var repository = await dataService.GetRepositoryByIdAsync(repositoryId);
-            if (repository is { LastAnalysisError: null, WebhookId: null })
-                await webhooks.EnsureAsync(repository, dataService, stoppingToken);
+            await webhooks.EnsureAsync(repository, dataService, stoppingToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Webhook check failed for repository {RepositoryId}", repositoryId);
+            logger.LogWarning(ex, "Webhook check failed for repository {RepositoryId}", repository.Id);
         }
     }
 
     /// <summary>
-    /// A fresh read, not the copy the handler held: the handler's row write happened minutes ago
-    /// and anything changed since then would be overwritten by a write of that copy.
     /// Best-effort: a stamp left behind only means one extra (incremental) run on the next start.
     /// </summary>
-    private async Task ClearQueuedStampAsync(IRepositoryDataService dataService, RepositoryId repositoryId)
+    private async Task ClearQueuedStampAsync(IRepositoryDataService dataService, GitHubRepository repository)
     {
+        if (repository.AnalysisQueuedUtc is null && !repository.QueuedFullReanalysis) return;
+
         try
         {
-            var repository = await dataService.GetRepositoryByIdAsync(repositoryId);
-            if (repository is null || (repository.AnalysisQueuedUtc is null && !repository.QueuedFullReanalysis)) return;
-
             repository.AnalysisQueuedUtc = null;
             repository.QueuedFullReanalysis = false;
             await dataService.UpdateRepositoryAsync(repository);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Could not clear the queued stamp on repository {RepositoryId}", repositoryId);
+            logger.LogWarning(ex, "Could not clear the queued stamp on repository {RepositoryId}", repository.Id);
         }
     }
 }

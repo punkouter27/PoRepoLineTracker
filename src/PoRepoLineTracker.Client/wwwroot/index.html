@@ -51,16 +51,10 @@
     <script src="js/po-devwindow.js"></script>
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
-    <!-- Animated background; off unless localStorage 'backdrop' is 'on' (Settings > Visual effects). Deferred, so it runs after js/boot.js
-         below has defined the switches it reads. -->
-    <script src="js/backdrop.js" defer></script>
-    <!-- Sound, the particle overlay, SVG filters and pointer effects (js/fx.js). Deferred for the
-         same reason: it reads prefersReducedMotion and soundOn from js/boot.js below. -->
-    <script src="js/fx.js" defer></script>
     <!-- Not decoration: the Ctrl+K quick-switcher shortcut and View Transitions between routes (js/ui.js). -->
     <script src="js/ui.js" defer></script>
-    <!-- Page-wide helpers (install prompt, sound/effects switches, network status, PNG export). Not deferred:
-         backdrop.js and fx.js read its switches when they run. -->
+    <!-- Page-wide helpers (install prompt, sound/effects switches, network status, PNG export).
+         Opt-in effects scripts (js/backdrop.js, js/fx.js) are loaded dynamically by boot.js only when enabled. -->
     <script src="js/boot.js"></script>
 </body>
 

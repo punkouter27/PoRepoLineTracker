@@ -1,9 +1,4 @@
-#nullable enable
 using System.Reflection;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace PoRepoLineTracker.Api.Platform;
 

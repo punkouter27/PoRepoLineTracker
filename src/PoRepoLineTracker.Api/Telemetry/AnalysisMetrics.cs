@@ -1,5 +1,4 @@
 using System.Diagnostics.Metrics;
-using PoRepoLineTracker.Shared.Domain;
 
 namespace PoRepoLineTracker.Api.Telemetry;
 

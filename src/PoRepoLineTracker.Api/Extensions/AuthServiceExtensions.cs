@@ -32,7 +32,7 @@ public static class AuthServiceExtensions
 
         // GitHub is the only OAuth provider (see the note further down for why Microsoft was
         // removed). If it is not configured — local dev without secrets — fall back to the cookie
-        // scheme so GUEST mode and other non-OAuth flows still work rather than throwing at boot.
+        // scheme so Development/Test flows still boot rather than throwing at startup.
         //
         // In Development, prefer the Dev-only OAuth App (Key Vault: GitHub:Dev:ClientId) over the
         // production one: a GitHub OAuth App has exactly one callback URL, and the production app's

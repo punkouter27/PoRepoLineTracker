@@ -2,7 +2,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 
 namespace PoRepoLineTracker.Api.Features.Repositories;
 
-public record GetCoChangeGraphQuery(RepositoryId RepositoryId);
+public record GetCoChangeGraphQuery(RepositoryId RepositoryId, GitHubRepository? Repository = null);
 
 /// <summary>
 /// Change coupling: which files keep changing together. Read from the clone's history
@@ -38,7 +38,7 @@ public sealed class GetCoChangeGraphQueryHandler(
 
     public async Task<CoChangeGraphDto?> Handle(GetCoChangeGraphQuery request, CancellationToken cancellationToken = default)
     {
-        var repository = await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
+        var repository = request.Repository ?? await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
         if (repository is null) return null;
 
         var commits = await repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(request.RepositoryId);

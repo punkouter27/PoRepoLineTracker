@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-using PoRepoLineTracker.Api.Telemetry;
 using System.Diagnostics;
 
 namespace PoRepoLineTracker.Api.Features.Repositories;
@@ -37,6 +35,11 @@ public class AddMultipleRepositoriesCommandHandler
         var added = new List<GitHubRepository>();
         var alreadyTracked = new List<GitHubRepository>();
 
+        // One partition query for the user's tracked repositories instead of a point read per item.
+        var existingByKey = new Dictionary<string, GitHubRepository>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in await _repositoryDataService.GetAllRepositoriesAsync(request.UserId))
+            existingByKey.TryAdd($"{existing.Owner}/{existing.Name}", existing);
+
         // Insert each new repository; a repeat goes to AlreadyTracked.
         foreach (var repo in repoList)
         {
@@ -54,8 +57,8 @@ public class AddMultipleRepositoriesCommandHandler
                     continue;
                 }
 
-                var existingRepo = await _repositoryDataService.GetRepositoryByOwnerAndNameAsync(repo.Owner, repo.RepoName, request.UserId);
-                if (existingRepo != null)
+                var key = $"{repo.Owner}/{repo.RepoName}";
+                if (existingByKey.TryGetValue(key, out var existingRepo))
                 {
                     _logger.LogInformation("Repository {Owner}/{Name} already tracked with ID {Id} — returning in AlreadyTracked bucket.",
                         repo.Owner, repo.RepoName, existingRepo.Id);
@@ -75,6 +78,7 @@ public class AddMultipleRepositoriesCommandHandler
                 };
 
                 await _repositoryDataService.AddRepositoryAsync(newRepo);
+                existingByKey[key] = newRepo;
                 added.Add(newRepo);
 
                 AppTelemetry.RepositoriesAdded.Add(1,

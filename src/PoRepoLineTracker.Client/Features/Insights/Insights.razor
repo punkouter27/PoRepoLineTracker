@@ -11,8 +11,6 @@
 @implements IAsyncDisposable
 @using Microsoft.AspNetCore.Authorization
 @using System.Globalization
-@using PoRepoLineTracker.Client.Features.Insights
-@using PoRepoLineTracker.Client.Features.Charts
 
 <PageTitle>Insights @(_health ? "· Code health" : _allTime ? "· All time" : _data?.Year.ToString()) · PoRepoLineTracker</PageTitle>
 
@@ -68,14 +66,14 @@
     {
         <AllTimeDashboard />
     }
-    else if (_loading)
+    else if (_load.IsLoading)
     {
         <RadzenCard><RadzenSkeleton Width="100%" Height="320px" /></RadzenCard>
     }
-    else if (_error is not null)
+    else if (_load.Error is not null)
     {
         <RadzenAlert AlertStyle="AlertStyle.Warning" ShowIcon="true" AllowClose="false">
-            @_error
+            @_load.Error
             <RadzenButton Text="Retry" Icon="refresh" Size="ButtonSize.Small" Variant="Variant.Text" Click="@LoadAsync" />
         </RadzenAlert>
     }
@@ -206,8 +204,7 @@
 
     private YearInReviewDto? _data;
     private List<Tile> _tiles = [];
-    private bool _loading = true;
-    private string? _error;
+    private readonly CardLoad _load = new();
     private int _offsetMinutes;
     private int? _loadedYear;
     private bool _allTime;
@@ -241,36 +238,27 @@
         // Plain /insights opens on "All time" (owner, 2026-11-05); a year is /insights/{year}.
         _allTime = path is "insights/all" or "insights";
         _health = path == "insights/health";
-        if (NotYearView) await StopSoundAsync();
+        if (NotYearView)
+        {
+            await StopSoundAsync();
+            return;
+        }
+
         var year = Year ?? DateTime.Now.Year;
         if (_loadedYear == year) return;
         _loadedYear = year;
 
-        // From the browser, not TimeZoneInfo.Local: the WASM runtime's zone data is optional
-        // and trimming may leave it as UTC.
-        _offsetMinutes = await JS.InvokeAsync<int>("utcOffsetMinutes");
         await LoadAsync();
     }
 
-    private async Task LoadAsync()
+    private Task LoadAsync() => _load.RunAsync(async () =>
     {
-        _loading = true;
-        _error = null;
-        try
-        {
-            _data = await Api.GetYearInReviewAsync(_loadedYear ?? DateTime.UtcNow.Year, _offsetMinutes);
-            _tiles = _data is { HasActivity: true } ? BuildTiles(_data) : [];
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Year in review failed to load for {Year}", _loadedYear);
-            _error = $"Could not load the year: {ex.Message}";
-        }
-        finally
-        {
-            _loading = false;
-        }
-    }
+        // From the browser, not TimeZoneInfo.Local: the WASM runtime's zone data is optional
+        // and trimming may leave it as UTC.
+        _offsetMinutes = await JS.InvokeAsync<int>("utcOffsetMinutes");
+        _data = await Api.GetYearInReviewAsync(_loadedYear ?? DateTime.UtcNow.Year, _offsetMinutes);
+        _tiles = _data is { HasActivity: true } ? BuildTiles(_data) : [];
+    }, "Could not load the year", Logger);
 
     // The grid is four columns: wide tiles take two, the feature tile (the month chart) two by
     // two, and `dense` packing fills single tiles around it. In this order a year with every
@@ -336,7 +324,7 @@
     /// </summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (NotYearView || _loading || _data is not { HasActivity: true }) return;
+        if (NotYearView || _load.IsLoading || _data is not { HasActivity: true }) return;
         try
         {
             if (_cityCanvasId == _cityCanvas.Id) return;
@@ -449,11 +437,12 @@
     {
         get
         {
-            var years = string.Join(',', _data?.AvailableYears ?? []);
+            var availableYears = _data?.AvailableYears is { Count: > 0 } yrs ? yrs : [DateTime.Now.Year];
+            var years = string.Join(',', availableYears);
             if (_scopeLabels is null || years != _scopeLabelsFor)
             {
                 _scopeLabelsFor = years;
-                _scopeLabels = [.. (_data?.AvailableYears ?? []).Select(y => y.ToString(CultureInfo.InvariantCulture)), AllTimeLabel, HealthLabel];
+                _scopeLabels = [.. availableYears.Select(y => y.ToString(CultureInfo.InvariantCulture)), AllTimeLabel, HealthLabel];
             }
 
             return _scopeLabels;

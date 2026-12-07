@@ -4,7 +4,7 @@ namespace PoRepoLineTracker.Api.Features.Repositories;
 
 /// <param name="AllFiles">The file city's view (RepositoryDetail's FileCityCard): every counted file,
 /// changed in the window or not, largest first, capped at <see cref="GetRepositoryHotspotsQueryHandler.MaxCityFiles"/>.</param>
-public record GetRepositoryHotspotsQuery(RepositoryId RepositoryId, int Days, bool AllFiles = false);
+public record GetRepositoryHotspotsQuery(RepositoryId RepositoryId, int Days, bool AllFiles = false, GitHubRepository? Repository = null);
 
 /// <summary>
 /// Large files that keep changing: the files where a bug is most likely to be introduced next,
@@ -36,7 +36,7 @@ public sealed class GetRepositoryHotspotsQueryHandler(
 
     public async Task<HotspotsDto?> Handle(GetRepositoryHotspotsQuery request, CancellationToken cancellationToken = default)
     {
-        var repository = await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
+        var repository = request.Repository ?? await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
         if (repository is null) return null;
 
         var commits = await repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(request.RepositoryId);

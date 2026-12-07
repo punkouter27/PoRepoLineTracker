@@ -1,11 +1,7 @@
-﻿@using Microsoft.AspNetCore.Components.Routing
-@using Radzen
-@using Radzen.Blazor
 @inject NavigationManager Navigation
 @implements IDisposable
 
-@* The app's navigable destinations — every one of them, and the only place they are listed.
-   A mobile bottom-nav bar used to carry a second copy; it was deleted rather than kept in sync.
+@* The app's navigable destinations, sourced from AppNav (shared with BottomNav on phones).
 
    The list itself lives in AppNav, next to the routes it points at, so a page that exists but
    is not listed is a deliberate omission rather than an oversight.

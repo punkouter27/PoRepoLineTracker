@@ -7,7 +7,7 @@
 <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" Wrap="FlexWrap.Wrap">
     @if (Label is not null)
     {
-        <RadzenText TextStyle="TextStyle.Caption" class="crs-label">@Label</RadzenText>
+        <RadzenText TextStyle="TextStyle.Caption">@Label</RadzenText>
     }
     <RadzenSelectBar Value="@Days" TValue="int" Change="@HandleChange" Size="@Size"
                      aria-label="Chart time range" @attributes="AdditionalAttributes">

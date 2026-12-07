@@ -1,6 +1,5 @@
 using PoRepoLineTracker.Shared.Domain;
-using PoRepoLineTracker.Shared.Models;
-using PoRepoLineTracker.Shared.Serialization;
+using PoRepoLineTracker.Shared.Models.Dtos;
 
 namespace PoRepoLineTracker.Client.Services;
 

@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace PoRepoLineTracker.Api.Features.Insights;
 
 /// <summary>
@@ -93,22 +91,28 @@ public sealed class GetPortfolioInsightsQueryHandler(
         {
             if (commits.Count == 0) continue;
 
-            // Via RepositoryTotals so this page and the Repositories grid cannot drift: TotalLines
-            // is a whole-repository snapshot taken at each commit, so "now" is the newest commit's
-            // value and "30 days ago" is the newest at or before that date — never a sum, which
-            // would count the same lines once per commit. `commits` is ordered, so commits[^1] is
-            // the same value; the call is what documents and pins the definition.
+            // commits is ordered ascending, so commits[^1] is the newest snapshot (same definition as
+            // RepositoryTotals.LatestTotalLines) and commits[0] is the oldest.
             var latest = commits[^1];
-            var latestTotal = RepositoryTotals.LatestTotalLines(commits);
+            var latestTotal = latest.TotalLines;
             var baseline30 = RepositoryTotals.TotalLinesAsOf(commits, recentCutoff);
 
             insights.TotalLines += latestTotal;
             insights.CommitsAllTime += commits.Count;
-            linesAdded += commits.Sum(c => (long)c.ActivityLinesAdded);
-            linesRemoved += commits.Sum(c => (long)c.ActivityLinesRemoved);
 
+            // Two-pointer sweep over ascending trendDates and ascending commits: O(N + 36) instead of O(36 * N).
+            var cursor = 0;
+            var runningTotal = 0;
             for (var i = 0; i < trendDates.Count; i++)
-                trendTotals[i] += RepositoryTotals.TotalLinesAsOf(commits, trendDates[i]);
+            {
+                var date = trendDates[i];
+                while (cursor < commits.Count && commits[cursor].CommitDate <= date)
+                {
+                    runningTotal = commits[cursor].TotalLines;
+                    cursor++;
+                }
+                trendTotals[i] += runningTotal;
+            }
 
             foreach (var (extension, lines) in latest.LinesByFileType)
                 languageTotals[extension] = languageTotals.GetValueOrDefault(extension) + lines;
@@ -119,9 +123,26 @@ public sealed class GetPortfolioInsightsQueryHandler(
 
             outliers.AddRange(CommitOutliers.Find(repo, commits, DateTime.MinValue));
 
-            var recent = commits.Where(c => c.CommitDate >= recentCutoff).ToList();
-            recentCommits += recent.Count;
-            recentLinesAdded += recent.Sum(c => (long)c.ActivityLinesAdded);
+            // Single pass over the repository's history for all-time totals, recent window, and daily heatmap.
+            var repoRecentCommits = 0;
+            foreach (var commit in commits)
+            {
+                var added = commit.ActivityLinesAdded;
+                linesAdded += added;
+                linesRemoved += commit.ActivityLinesRemoved;
+
+                if (commit.CommitDate >= recentCutoff)
+                {
+                    repoRecentCommits++;
+                    recentLinesAdded += added;
+                }
+
+                var day = commit.CommitDate.Date;
+                var existing = commitsByDay.GetValueOrDefault(day);
+                commitsByDay[day] = (existing.Commits + 1, existing.LinesAdded + added);
+            }
+
+            recentCommits += repoRecentCommits;
 
             movers.Add(new RepositoryMovementDto
             {
@@ -130,17 +151,9 @@ public sealed class GetPortfolioInsightsQueryHandler(
                 Name = repo.Name,
                 TotalLines = latestTotal,
                 NetChange30Days = latestTotal - baseline30,
-                Commits30Days = recent.Count,
+                Commits30Days = repoRecentCommits,
                 WeeklyCommits = WeeklyCadence(commits, today)
             });
-
-            // Every commit: the heatmap and the streaks read the whole history.
-            foreach (var commit in commits)
-            {
-                var day = commit.CommitDate.Date;
-                var existing = commitsByDay.GetValueOrDefault(day);
-                commitsByDay[day] = (existing.Commits + 1, existing.LinesAdded + commit.ActivityLinesAdded);
-            }
         }
 
         insights.Commits30Days = recentCommits;
@@ -158,7 +171,7 @@ public sealed class GetPortfolioInsightsQueryHandler(
         // year is the least the heatmap has always shown. ponytail: capped at ten years so one
         // commit with a bogus 1970 author date cannot produce twenty thousand empty cells; raise
         // the cap if a portfolio really is older.
-        var activityStart = new[] { activityCutoff, firstCommitDay }.Min();
+        var activityStart = activityCutoff < firstCommitDay ? activityCutoff : firstCommitDay;
         if (activityStart < today.AddYears(-10)) activityStart = today.AddYears(-10);
         insights.Activity = BuildActivity(commitsByDay, activityStart, today);
         insights.TrendLine = trendDates

@@ -24,7 +24,7 @@ namespace PoRepoLineTracker.Api.Analysis;
 /// <para>Every figure below is arithmetic over the file's own characters, and the same input always yields the same
 /// score.</para>
 /// </summary>
-public sealed class CodeMetricsAnalyzer
+public sealed partial class CodeMetricsAnalyzer
 {
     /// <summary>
     /// A line longer than this is counted as over-long. 120 is the widest of the common house
@@ -60,20 +60,17 @@ public sealed class CodeMetricsAnalyzer
     /// word "if" does not register. String literals still can — a limitation shared by every
     /// non-parser complexity tool, and the reason this is called an approximation throughout.</para>
     /// </summary>
-    private static readonly Regex CStyleDecisions = new(
-        @"\b(if|for|foreach|while|case|catch|when)\b|&&|\|\||\?\?|\?(?!\.)",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"\b(if|for|foreach|while|case|catch|when)\b|&&|\|\||\?\?|\?(?!\.)")]
+    private static partial Regex CStyleDecisions();
 
-    private static readonly Regex PythonDecisions = new(
-        @"\b(if|elif|for|while|except|and|or)\b",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"\b(if|elif|for|while|except|and|or)\b")]
+    private static partial Regex PythonDecisions();
 
     /// <summary>Markup has no control flow worth counting; only its structure and size matter.</summary>
     private static readonly string[] MarkupExtensions = [".html", ".xaml", ".csproj", ".css", ".scss", ".less"];
 
-    private static readonly Regex DebtMarkers = new(
-        @"\b(TODO|FIXME|HACK|XXX|BUG)\b",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"\b(TODO|FIXME|HACK|XXX|BUG)\b")]
+    private static partial Regex DebtMarkers();
 
     /// <summary>
     /// Measures one file. <paramref name="content"/> is the whole file; <paramref name="extension"/>
@@ -95,7 +92,7 @@ public sealed class CodeMetricsAnalyzer
             var line = rawLine.TrimEnd('\r');
 
             if (line.Length > LongLineChars) longLines++;
-            debt += DebtMarkers.Count(line);
+            debt += DebtMarkers().Count(line);
 
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -159,10 +156,10 @@ public sealed class CodeMetricsAnalyzer
     private static Regex? DecisionsFor(string extension)
     {
         if (MarkupExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) return null;
-        if (string.Equals(extension, ".py", StringComparison.OrdinalIgnoreCase)) return PythonDecisions;
+        if (string.Equals(extension, ".py", StringComparison.OrdinalIgnoreCase)) return PythonDecisions();
 
         // Razor and cshtml carry C# in among the markup, so they get the C-style set.
-        return CStyleDecisions;
+        return CStyleDecisions();
     }
 
     /// <summary>

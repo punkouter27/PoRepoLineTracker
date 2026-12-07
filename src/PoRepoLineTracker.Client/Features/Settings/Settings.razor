@@ -7,9 +7,6 @@
 @inject RepositoryCommandClient Commands
 @inject IJSRuntime JS
 @using Microsoft.AspNetCore.Authorization
-@using PoRepoLineTracker.Shared.Domain
-@using Radzen
-@using Radzen.Blazor
 
 <PageTitle>Settings · PoRepoLineTracker</PageTitle>
 
@@ -27,7 +24,7 @@
             <RadzenStack Gap="0.15rem">
                 <h1 class="page-hero__title ext-title">Settings</h1>
                 <RadzenText TextStyle="TextStyle.Body1" class="ext-subtitle">
-                    File counting, GitHub access, exports, and account controls
+                    File counting, exports, and account controls
                 </RadzenText>
             </RadzenStack>
         </Heading>
@@ -96,18 +93,6 @@
                     </RadzenStack>
                 </RadzenCard>
                 <DigestCard />
-                <RadzenCard>
-                    <RadzenStack Gap="0.75rem">
-                        <RadzenText TextStyle="TextStyle.Subtitle1" class="ext-section-title">GitHub access</RadzenText>
-                        <RadzenText TextStyle="TextStyle.Body2">
-                            OAuth or a Personal Access Token with <code>repo</code> access reads repository trees and commit history. <code>read:user</code> reads your profile.
-                        </RadzenText>
-                        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem" Wrap="FlexWrap.Wrap">
-                            <RadzenBadge BadgeStyle="BadgeStyle.Primary" Text="repo" />
-                            <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="read:user" />
-                        </RadzenStack>
-                    </RadzenStack>
-                </RadzenCard>
             </RadzenStack>
         </div>
 

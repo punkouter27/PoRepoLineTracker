@@ -4,9 +4,7 @@ using Microsoft.Playwright;
 namespace PoRepoLineTracker.E2EUI;
 
 /// <summary>
-/// C# Playwright UI E2E (replaces the legacy TypeScript suite). Covers the only
-/// screen an unauthenticated visitor can reach, which is also the screen the deploy smoke test
-/// lands on.
+/// Covers the sign-in screen (/login) and anonymous redirect behavior for protected routes.
 /// </summary>
 [Collection(E2EUiCollection.Name)]
 public sealed class LoginPageUiTests
@@ -22,15 +20,6 @@ public sealed class LoginPageUiTests
         await using var _ = page.Context;
         await using var guard = PlaywrightErrorGuard.Watch(page);
 
-        var errors = new List<string>();
-        page.Console += (_, msg) =>
-        {
-            if (msg.Type == "error" && !msg.Text.Contains("SSL certificate error", StringComparison.OrdinalIgnoreCase))
-            {
-                errors.Add(msg.Text);
-            }
-        };
-
         await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new PageWaitForLoadStateOptions { Timeout = 20000 });
         await page.WaitForSelectorAsync("button, a", new PageWaitForSelectorOptions { Timeout = 20000 });
 
@@ -41,8 +30,6 @@ public sealed class LoginPageUiTests
         var actions = page.Locator("main button:visible, main a:visible");
         (await actions.CountAsync()).Should().Be(1, "the page offers exactly one action");
         (await actions.First.InnerTextAsync()).Should().Contain("Sign in with GitHub");
-
-        errors.Should().BeEmpty("a clean boot logs no console errors");
     }
 
     [SkippableFact]

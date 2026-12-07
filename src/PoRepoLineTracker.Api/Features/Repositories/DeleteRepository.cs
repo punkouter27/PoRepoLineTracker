@@ -1,6 +1,6 @@
 namespace PoRepoLineTracker.Api.Features.Repositories;
 
-public record DeleteRepositoryCommand(RepositoryId RepositoryId);
+public record DeleteRepositoryCommand(RepositoryId RepositoryId, GitHubRepository? Repository = null);
 
 public class DeleteRepositoryCommandHandler(
     IRepositoryDataService repositoryDataService,
@@ -13,7 +13,7 @@ public class DeleteRepositoryCommandHandler(
     {
         // Read first: the hook's id lives on the row. A hook left behind would keep posting
         // every push to a route that now answers 404.
-        if (await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId) is { } repository)
+        if ((request.Repository ?? await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId)) is { } repository)
             await webhooks.RemoveAsync(repository);
 
         await repositoryDataService.DeleteRepositoryAsync(request.RepositoryId);

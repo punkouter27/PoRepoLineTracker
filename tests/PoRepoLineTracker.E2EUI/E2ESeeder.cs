@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PoRepoLineTracker.E2EUI;
@@ -7,11 +6,6 @@ namespace PoRepoLineTracker.E2EUI;
 /// <summary>
 /// Puts synthetic repository history behind the suite's fake user so the chart assertions have
 /// something to assert on.
-///
-/// <para>Twelve tests in <see cref="ChartAndShellUiTests"/> used to open with
-/// <c>Skip.If(no chart rendered)</c> and skip on every run, because charts only render for a
-/// signed-in user with analysed repositories and the fake user had none. The suite reported
-/// "45 passed, 12 skipped" while covering no chart at all.</para>
 ///
 /// <para><b>The antiforgery dance is the whole difficulty.</b> The seed route is a POST under
 /// /api, so AntiforgeryMiddleware requires the cookie/header pair: GET /api/antiforgery/token,
@@ -29,8 +23,8 @@ internal static class E2ESeeder
     /// Names the seeded repository. Fixed so the endpoint's own idempotency can recognise and
     /// replace it, rather than stacking a new repository per run.
     /// </summary>
-    internal const string Owner = "e2e";
-    internal const string Name = "seeded";
+    private const string Owner = "e2e";
+    private const string Name = "seeded";
 
     /// <summary>
     /// Long enough that the 30/90 ranges both have data and the category axis has to thin its

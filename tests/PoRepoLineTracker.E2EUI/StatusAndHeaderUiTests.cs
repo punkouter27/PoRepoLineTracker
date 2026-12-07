@@ -43,15 +43,8 @@ public sealed class StatusAndHeaderUiTests
         (await page.Locator(".rz-sidebar, .bottom-nav, nav").CountAsync())
             .Should().Be(0, "navigation is hidden while signed out");
         (await page.Locator("[data-testid=header-sign-in]").CountAsync()).Should().Be(1);
-    }
 
-    /// <summary>Radzen's theme sheet loads before the app's own sheets, so the app's rules win on equal specificity.</summary>
-    [SkippableFact]
-    public async Task Radzen_Css_Loads_Before_The_App_Css()
-    {
-        var page = await _fixture.OpenAsync(E2EUiFixture.Desktop, "/diag");
-        await using var _ = page.Context;
-
+        // Radzen's theme sheet loads before the app's own sheets, so the app's rules win on equal specificity.
         var sheets = await page.EvaluateAsync<string[]>(
             "() => [...document.querySelectorAll('link[rel=stylesheet]')].map(l => new URL(l.href).pathname)");
         var radzen = Array.FindLastIndex(sheets, s => s.StartsWith("/_content/Radzen.Blazor/css/", StringComparison.Ordinal));
@@ -60,42 +53,14 @@ public sealed class StatusAndHeaderUiTests
         app.Should().BeGreaterThan(radzen, $"every Radzen sheet comes before the app's sheets: {string.Join(", ", sheets)}");
     }
 
-    /// <summary>Settings is reachable from the header's upper-right, not only from the sidebar.</summary>
-    [SkippableTheory]
-    [InlineData("desktop")]
-    [InlineData("mobile")]
-    public async Task Header_Settings_Link_Is_Visible_UpperRight_And_Opens_Settings(string viewport)
-    {
-        var size = Viewport(viewport);
-        var page = await _fixture.OpenAuthenticatedAsync(size, "/repositories");
-        await using var _ = page.Context;
-        await using var guard = PlaywrightErrorGuard.Watch(page);
-
-        var link = page.Locator("[data-testid=header-settings]");
-        await link.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
-
-        var box = await link.BoundingBoxAsync();
-        box.Should().NotBeNull();
-        box!.Y.Should().BeLessThan(80, "it sits in the header bar");
-        (box.X + box.Width).Should().BeLessThanOrEqualTo(size.Width, "fully on screen");
-        box.X.Should().BeGreaterThan(size.Width / 2f, "upper-right, with the session controls");
-
-        await link.ClickAsync();
-        // The heading, not WaitForURL: a click that lands before Blazor takes over links starts a full load while
-        // Blazor's own pushState may also run, and WaitForURL could miss the change it raced (seen on a phone viewport:
-        // the page WAS on /settings with its h1 drawn, and the wait still timed out).
-        await page.WaitForSelectorAsync("h1:has-text('Settings')", new PageWaitForSelectorOptions { Timeout = 15000 });
-        new Uri(page.Url).AbsolutePath.Should().Be("/settings");
-    }
-
     /// <summary>
-    /// A test sign-in (dev persona whose name is an email, so it carries the email claim like a GitHub account that
-    /// shares its email): the header shows that email top-right, the title top-left, and the version stamp bottom-right.
+    /// Signed-in shell contract at both viewports: title top-left, signed-in email and Settings gear
+    /// top-right, version stamp bottom-right, and clicking the Settings gear opens /settings.
     /// </summary>
     [SkippableTheory]
     [InlineData("desktop")]
     [InlineData("mobile")]
-    public async Task Header_Shows_The_Signed_In_Email_UpperRight(string viewport)
+    public async Task Header_Shows_Title_Email_Version_And_Opens_Settings(string viewport)
     {
         const string email = "e2e-header@example.com";
         var size = Viewport(viewport);
@@ -108,15 +73,29 @@ public sealed class StatusAndHeaderUiTests
         (await shown.InnerTextAsync()).Trim().Should().Be(email);
         (await shown.GetAttributeAsync("title")).Should().Be(email, "the full email stays available when it is cut short on a phone");
 
-        var box = (await shown.BoundingBoxAsync())!;
-        box.Y.Should().BeLessThan(56, "it sits in the header bar");
-        box.X.Should().BeGreaterThan(size.Width / 2f, "upper-right");
-        (box.X + box.Width).Should().BeLessThanOrEqualTo(size.Width);
+        var emailBox = (await shown.BoundingBoxAsync())!;
+        emailBox.Y.Should().BeLessThan(56, "it sits in the header bar");
+        emailBox.X.Should().BeGreaterThan(size.Width / 2f, "upper-right");
+        (emailBox.X + emailBox.Width).Should().BeLessThanOrEqualTo(size.Width);
 
         var title = (await page.Locator(".po-header__title").BoundingBoxAsync())!;
         title.X.Should().BeLessThan(40, "the app title is top-left");
 
         var stamp = page.Locator(".po-version");
         (await stamp.InnerTextAsync()).Should().MatchRegex(@"^v\d{6}$");
+
+        var link = page.Locator("[data-testid=header-settings]");
+        var linkBox = await link.BoundingBoxAsync();
+        linkBox.Should().NotBeNull();
+        linkBox!.Y.Should().BeLessThan(80, "it sits in the header bar");
+        (linkBox.X + linkBox.Width).Should().BeLessThanOrEqualTo(size.Width, "fully on screen");
+        linkBox.X.Should().BeGreaterThan(size.Width / 2f, "upper-right, with the session controls");
+
+        await link.ClickAsync();
+        // The heading, not WaitForURL: a click that lands before Blazor takes over links starts a full load while
+        // Blazor's own pushState may also run, and WaitForURL could miss the change it raced (seen on a phone viewport:
+        // the page WAS on /settings with its h1 drawn, and the wait still timed out).
+        await page.WaitForSelectorAsync("h1:has-text('Settings')", new PageWaitForSelectorOptions { Timeout = 15000 });
+        new Uri(page.Url).AbsolutePath.Should().Be("/settings");
     }
 }

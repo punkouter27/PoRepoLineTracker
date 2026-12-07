@@ -57,17 +57,5 @@ module resources 'modules/resources.bicep' = {
 }
 
 // Outputs
-@description('Azure region where resources were deployed')
-output AZURE_LOCATION string = location
-
-@description('Name of the resource group containing all resources')
-output AZURE_RESOURCE_GROUP string = rg.name
-
-@description('Name of the Azure Storage Account')
-output AZURE_STORAGE_ACCOUNT_NAME string = resources.outputs.storageAccountName
-
-@description('Application Insights connection string for telemetry configuration')
-output APPLICATIONINSIGHTS_CONNECTION_STRING string = resources.outputs.appInsightsConnectionString
-
 @description('Public URL of the deployed application')
 output SERVICE_API_URL string = resources.outputs.webAppUrl

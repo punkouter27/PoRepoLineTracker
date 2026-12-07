@@ -1,9 +1,7 @@
-using Microsoft.Extensions.Logging;
-
 namespace PoRepoLineTracker.Api.Features.CodeHealth;
 
 /// <summary>One repository's health over its whole history (owner, 2026-10-24), month by month.</summary>
-public record GetCodeHealthTrendQuery(RepositoryId RepositoryId);
+public record GetCodeHealthTrendQuery(RepositoryId RepositoryId, GitHubRepository? Repository = null);
 
 /// <summary>
 /// <para><b>Which commit a month is measured at.</b> The last commit on or before the 1st, UTC —
@@ -40,7 +38,7 @@ public sealed class GetCodeHealthTrendQueryHandler(
 
     public async Task<CodeHealthTrendDto?> Handle(GetCodeHealthTrendQuery request, CancellationToken cancellationToken = default)
     {
-        var repository = await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
+        var repository = request.Repository ?? await repositoryDataService.GetRepositoryByIdAsync(request.RepositoryId);
         if (repository is null) return null;
 
         var commits = (await repositoryDataService.GetCommitLineCountsByRepositoryIdAsync(request.RepositoryId))

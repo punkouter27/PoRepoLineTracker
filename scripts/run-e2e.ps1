@@ -55,7 +55,7 @@ try {
 }
 finally {
     if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-    Remove-Item Env:E2E_BASE_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:E2E_BASE_URL, Env:ASPNETCORE_ENVIRONMENT, Env:ASPNETCORE_URLS, Env:KeyVault__Uri -ErrorAction SilentlyContinue
 }
 if ($failed) { Write-Error 'an end-to-end tier failed' ; exit 1 }
 Write-Host 'E2E tiers passed against the trimmed Release publish.'

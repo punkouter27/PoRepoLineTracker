@@ -78,10 +78,9 @@ public class AddMultipleRepositoriesCommandHandlerTests
             new() { Owner = "valid-owner", RepoName = "valid-repo" }
         };
 
-        _dataService.GetRepositoryByOwnerAndNameAsync("existing-owner", "existing-repo", userId).Returns(existingRepo);
-        _dataService.GetRepositoryByOwnerAndNameAsync("fail-owner", "fail-repo", userId)
-            .Returns(Task.FromException<GitHubRepository?>(new InvalidOperationException("DB error")));
-        _dataService.GetRepositoryByOwnerAndNameAsync("valid-owner", "valid-repo", userId).Returns((GitHubRepository?)null);
+        _dataService.GetAllRepositoriesAsync(userId).Returns([existingRepo]);
+        _dataService.AddRepositoryAsync(Arg.Is<GitHubRepository>(r => r.Owner == "fail-owner"))
+            .Returns(Task.FromException(new InvalidOperationException("DB error")));
 
         var result = await _sut.Handle(new AddMultipleRepositoriesCommand(repos, userId), CancellationToken.None);
 

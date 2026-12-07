@@ -15,8 +15,8 @@
 <div class="file-city">
     <ChartCard Title="File city"
                Description="@Description"
-               IsLoading="@_loading"
-               ErrorMessage="@_error"
+               IsLoading="@_load.IsLoading"
+               ErrorMessage="@_load.Error"
                OnRetry="@LoadAsync"
                IsEmpty="@(_data is null || _data.Files.Count == 0)"
                EmptyIcon="location_city"
@@ -49,8 +49,7 @@
     [Parameter] public int Days { get; set; } = 180;
 
     private HotspotsDto? _data;
-    private bool _loading = true;
-    private string? _error;
+    private readonly CardLoad _load = new();
     private int _loadedDays = -1;
 
     private ElementReference _canvas;
@@ -74,34 +73,17 @@
 
     protected override Task OnParametersSetAsync() => _loadedDays == Days ? Task.CompletedTask : LoadAsync();
 
-    private async Task LoadAsync()
+    private Task LoadAsync()
     {
         _loadedDays = Days;
-        _loading = true;
-        _error = null;
-        try
-        {
-            _data = await Api.GetFileCityAsync(RepositoryId, Days);
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            _data = null; // never analysed: the empty state
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "File city unavailable for {RepositoryId}", RepositoryId);
-            _error = $"Could not load the file city: {ex.Message}";
-        }
-        finally
-        {
-            _loading = false;
-        }
+        return _load.RunAsync(async () => _data = await Api.GetFileCityAsync(RepositoryId, Days),
+            "Could not load the file city", Logger, onNotFound: () => _data = null);
     }
 
     /// <summary>Mounted once per canvas element; the module disposes a city whose canvas left the page.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_loading || _data is not { Files.Count: > 0 } || _mountedCanvasId == _canvas.Id) return;
+        if (_load.IsLoading || _data is not { Files.Count: > 0 } || _mountedCanvasId == _canvas.Id) return;
         _mountedCanvasId = _canvas.Id;
         try
         {

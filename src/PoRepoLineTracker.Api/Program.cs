@@ -1,9 +1,7 @@
 using Azure.Identity;
 using FluentValidation;
-using Microsoft.AspNetCore.Http;
 using PoRepoLineTracker.Api.Hubs;
 using PoRepoLineTracker.Api.Platform;
-using PoRepoLineTracker.Shared.Models;
 using Scalar.AspNetCore;
 using Serilog;
 
@@ -214,7 +212,7 @@ namespace PoRepoLineTracker.Api
             app.UseRateLimiter();
 
             // Production Auth Enforcement: require GitHub OAuth in Production.
-            // In Development this is a no-op (GUEST mode and local testing still work).
+            // In Development/Test this is a no-op so local testing and X-Fake-User still work.
             app.UseMiddleware<ProductionAuthEnforcementMiddleware>();
 
             // Antiforgery on every state-changing /api endpoint.

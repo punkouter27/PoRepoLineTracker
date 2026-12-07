@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace PoRepoLineTracker.Api.Features.CodeHealth;
 
 /// <summary>Every repository the caller owns, scored so they can be ranked against each other.</summary>
@@ -26,6 +24,7 @@ public record GetPortfolioCodeHealthQuery(UserId UserId);
 public sealed class GetPortfolioCodeHealthQueryHandler(
     IRepositoryDataService repositoryDataService,
     GetCodeHealthQueryHandler codeHealthQueryHandler,
+    IUserPreferencesService userPreferencesService,
     IGitHubService gitHubService,
     ILogger<GetPortfolioCodeHealthQueryHandler> logger)
 {
@@ -34,6 +33,9 @@ public sealed class GetPortfolioCodeHealthQueryHandler(
     {
         var repositories = (await repositoryDataService.GetAllRepositoriesAsync(request.UserId)).ToList();
         var summaries = new List<CodeHealthSummaryDto>(repositories.Count);
+        var preferences = repositories.Count > 0
+            ? await CountingRules.PreferencesForAsync(userPreferencesService, repositories[0])
+            : null;
 
         foreach (var repository in repositories)
         {
@@ -58,7 +60,7 @@ public sealed class GetPortfolioCodeHealthQueryHandler(
 
             try
             {
-                var report = await codeHealthQueryHandler.Handle(new GetCodeHealthQuery(repository.Id), cancellationToken);
+                var report = await codeHealthQueryHandler.Handle(repository, preferences, cancellationToken);
 
                 if (report is null)
                 {

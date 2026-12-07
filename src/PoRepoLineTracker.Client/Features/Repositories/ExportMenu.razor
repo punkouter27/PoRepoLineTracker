@@ -49,6 +49,6 @@
             return;
         }
 
-        Navigation.NavigateTo($"/api/repositories/export?format={format}", forceLoad: true);
+        Navigation.NavigateTo(AppRoutes.ExportUrl(format), forceLoad: true);
     }
 }

@@ -1,13 +1,6 @@
 @inject RepoApiClient Api
 @inject ILogger<CodeHealthDashboard> Logger
 @implements IDisposable
-@using PoRepoLineTracker.Shared.Models.Dtos
-@using PoRepoLineTracker.Shared.Domain
-@using PoRepoLineTracker.Client.Models
-@using PoRepoLineTracker.Shared.Serialization
-@using Radzen
-@using Radzen.Blazor
-@using Microsoft.AspNetCore.Authorization
 
 @* The "Code health" view of the Insights page: every repository scored against every other. The per-repository card answers "how is this one";
    this answers "how do they compare", which is the question the score is actually reliable for —
@@ -20,7 +13,7 @@
    user-visible cost. *@
 <div class="app-stack">
     <RadzenText TextStyle="TextStyle.Body1">
-        @if (_isLoading)
+        @if (_load.IsLoading)
         {
             <span>Parsing every repository — this walks each tree, so give it a moment…</span>
         }
@@ -35,18 +28,18 @@
     </RadzenText>
 
     <ChartCard Title="Repositories"
-               IsLoading="@_isLoading"
-               ErrorMessage="@_message"
+               IsLoading="@_load.IsLoading"
+               ErrorMessage="@_load.Error"
                OnRetry="@LoadAsync"
                IsEmpty="@(_rows is null or { Count: 0 })"
                EmptyText="@GridEmptyText">
         <Toolbar>
             <RadzenButton Text="@(_rows is null ? "Analyze all" : "Re-run")"
-                          Icon="@(_isLoading ? "hourglass_top" : "insights")"
+                          Icon="@(_load.IsLoading ? "hourglass_top" : "insights")"
                           ButtonStyle="ButtonStyle.Secondary"
                           Variant="Variant.Outlined"
                           Size="ButtonSize.Small"
-                          Disabled="@_isLoading"
+                          Disabled="@_load.IsLoading"
                           Click="@LoadAsync" />
         </Toolbar>
 
@@ -193,8 +186,7 @@
 
 @code {
     private List<CodeHealthSummaryDto>? _rows;
-    private bool _isLoading;
-    private string? _message;
+    private readonly CardLoad _load = new();
 
     private int _measuredCount => _rows?.Count(r => r.Measured) ?? 0;
 
@@ -207,28 +199,12 @@
         ? "Nothing has been measured yet. Analyzing walks each repository's tree and parses its C#, so it takes a few seconds per repository."
         : "No repositories yet. Add some from the Repositories page and analyze them first.";
 
-    private async Task LoadAsync()
+    private Task LoadAsync() => _load.RunAsync(async () =>
     {
-        _isLoading = true;
-        _message = null;
-        StateHasChanged();
-
-        try
-        {
-            _rows = await Api.GetCodeHealthSummaryAsync();
-            if (_rows is not null) _ = LoadTrendsAsync(_rows);
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Failed to load portfolio code health");
-            _message = "Could not load code health. Try again in a moment.";
-            _rows = null;
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
+        _rows = null;
+        _rows = await Api.GetCodeHealthSummaryAsync();
+        if (_rows is not null) _ = LoadTrendsAsync(_rows);
+    }, "Could not load code health", Logger);
 
     /// <summary>
     /// The trend column, three repositories at a time: a first run measures each repository's

@@ -1,9 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Threading;
-using System;
-
 namespace PoRepoLineTracker.Api.Features.Repositories;
 
 public record GetAllRepositoriesLineCountHistoryQuery(int Days, UserId UserId);
@@ -17,7 +11,7 @@ public class GetAllRepositoriesLineCountHistoryQueryHandler
         _repositoryDataService = repositoryDataService;
     }
 
-    public async Task<IEnumerable<RepositoryLineCountHistoryDto>> Handle(GetAllRepositoriesLineCountHistoryQuery request, CancellationToken cancellationToken = default)
+    public async Task<List<RepositoryLineCountHistoryDto>> Handle(GetAllRepositoriesLineCountHistoryQuery request, CancellationToken cancellationToken = default)
     {
         var results = await _repositoryDataService.GetAllRepositoriesWithCommitsAsync(request.UserId);
         var cutoff = DateTimeOffset.UtcNow.AddDays(-request.Days);
@@ -52,6 +46,6 @@ public class GetAllRepositoriesLineCountHistoryQueryHandler
                 TotalLines = RepositoryTotals.LatestTotalLines(r.Commits),
                 DailyLineCounts = dailyLineCounts
             };
-        });
+        }).ToList();
     }
 }

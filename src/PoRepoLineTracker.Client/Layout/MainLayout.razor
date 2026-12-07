@@ -1,9 +1,11 @@
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
+@using Microsoft.AspNetCore.Components.WebAssembly.Hosting
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject QuickSwitcherService QuickSwitcher
 @inject AuthenticationStateProvider AuthState
+@inject IWebAssemblyHostEnvironment HostEnv
 
 @* Visible only on focus. Every route puts the full sidebar between the page start and the
    content, so without this a keyboard user tabs through the whole nav again on each navigation.
@@ -46,11 +48,6 @@
         @* tabindex="-1" so the skip link can move focus here; without it the anchor scrolls the
            page but leaves focus stranded back in the nav, which is the failure mode that makes
            skip links look like they work while doing nothing for a keyboard. *@
-        @* No breadcrumb row. It was deleted along with the mobile bottom-nav bar: the app is two
-           levels deep at its worst (Repositories → one repository), every destination is one tap
-           away in the drawer beside it, and on every route but the detail page the trail was a
-           single non-link naming the <h1> directly underneath it. Three navigation affordances for
-           six destinations is the thing that made this app feel bigger than it is. *@
         <main id="main-content" class="app-content" tabindex="-1" @ref="_mainContent">
             <ErrorBoundary @ref="_errorBoundary">
                 <ChildContent>
@@ -58,8 +55,16 @@
                 </ChildContent>
                 <ErrorContent Context="ex">
                     <div class="po-error-panel" role="alert">
-                        <h2>Something went wrong</h2>
-                        <p>This view hit an unexpected error: @ex.Message</p>
+                        @if (HostEnv.IsDevelopment() || HostEnv.IsEnvironment("Test"))
+                        {
+                            <h2>Unhandled Exception (@HostEnv.Environment)</h2>
+                            <p><strong>@ex.GetType().FullName</strong>: @ex.Message</p>
+                        }
+                        else
+                        {
+                            <h2>Something went wrong</h2>
+                            <p>An unexpected error occurred. Please try again.</p>
+                        }
                         <div class="po-error-actions">
                             <RadzenButton Text="Retry" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Secondary" Click="@(() => _errorBoundary?.Recover())" />
                         </div>

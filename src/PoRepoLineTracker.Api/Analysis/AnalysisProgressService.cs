@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using PoRepoLineTracker.Api.Hubs;
-using PoRepoLineTracker.Shared.Models;
 
 namespace PoRepoLineTracker.Api.Analysis;
 

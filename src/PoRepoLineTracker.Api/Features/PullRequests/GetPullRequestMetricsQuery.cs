@@ -300,6 +300,8 @@ internal static class PullRequestGraphQL
         for (var week = firstWeek; week <= nowUtc; week = week.AddDays(7))
             weekly.Add(new PullRequestWeekDto { WeekStart = week, Merged = byWeek.GetValueOrDefault(week) });
 
+        var mergedSizes = merged.Select(p => (double)(p.Additions + p.Deletions)).Order().ToArray();
+
         return new PullRequestMetricsDto
         {
             Days = days,
@@ -307,8 +309,8 @@ internal static class PullRequestGraphQL
             IsPrivate = isPrivate,
             MergedCount = merged.Count,
             Truncated = truncated,
-            MedianSize = Percentile(merged.Select(p => (double)(p.Additions + p.Deletions)), 0.5),
-            P90Size = Percentile(merged.Select(p => (double)(p.Additions + p.Deletions)), 0.9),
+            MedianSize = PercentileSorted(mergedSizes, 0.5),
+            P90Size = PercentileSorted(mergedSizes, 0.9),
             MedianHoursToFirstReview = Percentile(reviewHours, 0.5),
             ReviewedCount = reviewHours.Count,
             MedianHoursToMerge = Percentile(merged.Select(p => (p.MergedAt - p.CreatedAt).TotalHours), 0.5),
@@ -328,9 +330,11 @@ internal static class PullRequestGraphQL
     }
 
     /// <summary>Linear interpolation between closest ranks (Excel's PERCENTILE.INC), so the median of an even count is the mean of the middle two. Null when empty.</summary>
-    internal static double? Percentile(IEnumerable<double> values, double p)
+    internal static double? Percentile(IEnumerable<double> values, double p) =>
+        PercentileSorted(values.Order().ToArray(), p);
+
+    private static double? PercentileSorted(double[] sorted, double p)
     {
-        var sorted = values.Order().ToArray();
         if (sorted.Length == 0) return null;
         var rank = p * (sorted.Length - 1);
         var lo = (int)Math.Floor(rank);
