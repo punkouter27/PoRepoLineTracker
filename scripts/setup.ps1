@@ -1,4 +1,4 @@
-﻿# setup.ps1 — First-run setup for PoRepoLineTracker on a new machine.
+# setup.ps1 — First-run setup for PoRepoLineTracker on a new machine.
 # Run from the repo root: .\scripts\setup.ps1
 #
 # This script:
