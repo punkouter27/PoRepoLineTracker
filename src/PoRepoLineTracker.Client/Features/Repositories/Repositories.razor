@@ -676,10 +676,13 @@
         // Page state, deliberately left here rather than on the service: what to redraw is a fact
         // about the screen, not about the command.
         if (repo is not null) pageState.Repositories.Remove(repo);
+        _repoLatestLineCounts.Remove(repositoryId);
+        _movements.Remove(repositoryId);
         if (_grid is not null && _grid.Grid is not null) await _grid.Grid.Reload();
 
-        // The totals, sparkline and growth chart are all built from the per-repository history,
-        // so without this they kept counting the repository that was just deleted until reload.
+        // The totals, sparkline, growth chart and 30-day portfolio tiles are all derived from the
+        // tracked repositories, so refresh both history and insights movements right away.
         await LoadLatestLineCounts();
+        _ = LoadMovementsAsync();
     }
 }

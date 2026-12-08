@@ -52,10 +52,12 @@
     color: var(--status-neg) !important;
 }
 
-/* The stored error can be a paragraph of git stderr: one clipped line, full text in the title. */
+/* The stored error can be a paragraph of git stderr: one clipped line, full text in the title.
+   Fixed cap rather than 100%: the grid uses width:max-content, so an uncapped nowrap cell stretched
+   the Status column past the viewport and pushed Actions off-screen. */
 ::deep .rp-error-text.rp-error-text {
     display: block !important;
-    max-width: 100%;
+    max-width: 11rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

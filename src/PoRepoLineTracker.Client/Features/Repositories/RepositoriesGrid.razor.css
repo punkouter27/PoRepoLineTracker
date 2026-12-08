@@ -88,6 +88,34 @@
     background: var(--bg-primary) !important;
 }
 
+.rp-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+}
+
+/* Keep the Actions column (trashcan + menu) pinned to the right edge of the scroll viewport on
+   desktop so it is never hidden off-screen when rows are wider than the card. Scoped to
+   `.rz-data-row` so expanded detail rows (whose single colspan td is also :last-child) are not
+   pinned. */
+@media (min-width: 768px) {
+    ::deep .rp-grid.rp-grid thead tr > th:last-child {
+        position: sticky !important;
+        right: 0 !important;
+        z-index: 6 !important;
+        background: var(--bg-primary) !important;
+        box-shadow: -4px 0 8px -4px rgba(0, 0, 0, 0.08);
+    }
+
+    ::deep .rp-grid.rp-grid tbody tr.rz-data-row > td:last-child {
+        position: sticky !important;
+        right: 0 !important;
+        z-index: 2 !important;
+        background: var(--bg-primary) !important;
+        box-shadow: -4px 0 8px -4px rgba(0, 0, 0, 0.08);
+    }
+}
+
 ::deep .rp-grid.rz-density-compact td {
     padding: 0.35rem 0.5rem !important;
     font-size: 0.85rem !important;

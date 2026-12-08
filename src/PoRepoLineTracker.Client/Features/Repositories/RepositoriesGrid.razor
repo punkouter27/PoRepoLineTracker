@@ -151,7 +151,8 @@ else
                                   Click="@(() => OnReanalyze.InvokeAsync(row.Repository))" Disabled="@IsBusy(row.Id)"
                                   title="@($"Re-analyze {row.Owner}/{row.Name}")" aria-label="@($"Re-analyze {row.Owner}/{row.Name}")" />
                     <RadzenButton Icon="delete" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text"
-                                  Click="@(() => OnDelete.InvokeAsync(row.Repository))" title="@($"Delete {row.Owner}/{row.Name}")" aria-label="@($"Delete {row.Owner}/{row.Name}")" />
+                                  Click="@(() => OnDelete.InvokeAsync(row.Repository))" Disabled="@IsBusy(row.Id)"
+                                  title="@($"Remove {row.Owner}/{row.Name}")" aria-label="@($"Remove {row.Owner}/{row.Name}")" />
                 </div>
             </div>
         </article>
@@ -354,11 +355,16 @@ else
                 </Template>
             </RadzenDataGridColumn>
 
-            @* One overflow button instead of two inline icons. It opens the same menu a right-click on
-               any cell does (Radzen's ContextMenuService). *@
-            <RadzenDataGridColumn TItem="RepositoryGridRow" Title="Actions" Width="64px" TextAlign="TextAlign.Center" Filterable="false" Sortable="false" Pickable="false">
+            @* Direct trashcan beside the overflow menu so removing a repository from tracking and
+               Insights takes one click (plus confirmation) without hunting in a submenu. *@
+            <RadzenDataGridColumn TItem="RepositoryGridRow" Title="Actions" Width="88px" TextAlign="TextAlign.Center" Filterable="false" Sortable="false" Pickable="false">
                 <Template Context="row">
-                    <span @onclick:stopPropagation="true">
+                    <span class="rp-row-actions" @onclick:stopPropagation="true">
+                        <RadzenButton Icon="delete" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Text"
+                                      Click="@(() => OnDelete.InvokeAsync(row.Repository))"
+                                      Disabled="@IsBusy(row.Id)"
+                                      title="@($"Remove {row.Owner}/{row.Name}")"
+                                      aria-label="@($"Remove {row.Owner}/{row.Name}")" />
                         <RadzenButton Icon="more_vert" Size="ButtonSize.ExtraSmall" ButtonStyle="ButtonStyle.Light" Variant="Variant.Text"
                                       Click="@(args => OpenRowMenu(args, row))"
                                       title="Actions" aria-haspopup="menu"
