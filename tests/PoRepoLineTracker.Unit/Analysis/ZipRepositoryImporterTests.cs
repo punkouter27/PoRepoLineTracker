@@ -78,6 +78,8 @@ public sealed class ZipRepositoryImporterTests : IDisposable
 
         var path = RepoPath(id);
         _git.TrackedFiles(path).Should().BeEquivalentTo("src/a.cs", "vendor/lib/b.cs");
+        Directory.GetFiles(Path.Combine(path, ".git", "objects", "pack"), "*.pack")
+            .Should().NotBeEmpty("snapshot imports pack loose objects so the persistent share stays compact");
         var first = _git.Commits(path).Should().ContainSingle().Subject;
         // Dated by its newest file. Zip times are wall-clock with no zone, so only to within a zone.
         first.AuthorDateUtc.Should().BeCloseTo(firstDate.UtcDateTime, TimeSpan.FromHours(14));
@@ -118,7 +120,16 @@ public sealed class ZipRepositoryImporterTests : IDisposable
         File.WriteAllText(Path.Combine(gitDir, "objects", "info", "alternates"), "/somewhere/else/objects\n");
 
         var zipPath = Path.Combine(_root, "proj.zip");
-        ZipFile.CreateFromDirectory(Path.Combine(_root, "source"), zipPath);
+        // Pack refs into `packed-refs` so `.git/refs/` is empty, then write file entries only
+        // (matching zip tools that omit empty directories): SanitizeGitDirectory must recreate
+        // `.git/refs/` so git still recognises the repository.
+        Git(source, "gc", "--quiet");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var sourceRoot = Path.Combine(_root, "source");
+            foreach (var file in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories))
+                archive.CreateEntryFromFile(file, Path.GetRelativePath(sourceRoot, file).Replace('\\', '/'));
+        }
 
         var id = RepositoryId.New();
         using (var zip = File.OpenRead(zipPath))
@@ -152,6 +163,27 @@ public sealed class ZipRepositoryImporterTests : IDisposable
             act.Should().Throw<ZipImportException>().WithMessage("*outside*");
         }
         File.Exists(Path.Combine(_gitHub.ResolveRepositoryPath(""), "escaped.cs")).Should().BeFalse();
+
+        // Zip-slip outside .git must still be caught even when the archive carries a .git/ folder.
+        using (var slipWithGit = Zip((".git/HEAD", "ref: refs/heads/main\n", null), ("../escaped.cs", "x", null)))
+        {
+            var act = () => _sut.Import(slipWithGit, RepositoryId.New(), "slip-git.zip", "tester");
+            act.Should().Throw<ZipImportException>().WithMessage("*outside*");
+        }
+
+        // Cross-volume fallback copy preserves nested files.
+        var copySrc = Path.Combine(_root, "copy-src");
+        var copyDst = Path.Combine(_root, "copy-dst");
+        Directory.CreateDirectory(Path.Combine(copySrc, "nested"));
+        File.WriteAllText(Path.Combine(copySrc, "nested", "obj"), "data");
+        ZipRepositoryImporter.CopyDirectory(copySrc, copyDst);
+        File.ReadAllText(Path.Combine(copyDst, "nested", "obj")).Should().Be("data");
+
+        // Disk-full detection covers OS IOExceptions (Linux ENOSPC, Windows ERROR_DISK_FULL) and git stderr.
+        PoRepoLineTracker.Api.Features.Repositories.UploadEndpoints.IsDiskFull(new IOException("No space left on device", 28)).Should().BeTrue();
+        PoRepoLineTracker.Api.Features.Repositories.UploadEndpoints.IsDiskFull(new IOException("Disk full", unchecked((int)0x80070070))).Should().BeTrue();
+        PoRepoLineTracker.Api.Features.Repositories.UploadEndpoints.IsDiskFull(new InvalidOperationException("git add failed: No space left on device")).Should().BeTrue();
+        PoRepoLineTracker.Api.Features.Repositories.UploadEndpoints.IsDiskFull(new InvalidOperationException("unrelated failure")).Should().BeFalse();
 
         using (var notAZip = new MemoryStream("not a zip"u8.ToArray()))
         {

@@ -43,13 +43,17 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
     /// <returns>True when the zip carried history; false for a snapshot.</returns>
     public bool Import(Stream zip, RepositoryId repositoryId, string sourceName, string authorName)
     {
-        var staging = gitHub.ResolveRepositoryPath($"upload_{Guid.NewGuid():N}");
+        // Stage on local temp storage, NOT inside LocalRepos: on App Service F1 Linux `/home`
+        // shares a 1 GB SMB quota across wwwroot, logs and every clone, while `/tmp` is local disk
+        // with gigabytes free. Unpacking an 86 MB zip onto `/home` hit ENOSPC before git even ran.
+        var staging = Path.Combine(Path.GetTempPath(), $"porepo-upload-{Guid.NewGuid():N}");
+        var workDir = Path.Combine(staging, "work");
         var target = gitHub.ResolveRepositoryPath(GitHubRepository.CloneDirectoryName(repositoryId));
-        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(workDir);
         try
         {
-            var newestFile = Extract(zip, staging);
-            var root = FindContentRoot(staging);
+            var newestFile = Extract(zip, workDir);
+            var root = FindContentRoot(workDir);
 
             if (Directory.Exists(Path.Combine(root, ".git")))
             {
@@ -57,7 +61,7 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
                 return true;
             }
 
-            ImportSnapshot(root, target, sourceName, authorName, newestFile);
+            ImportSnapshot(root, staging, target, sourceName, authorName, newestFile);
             return false;
         }
         finally
@@ -81,15 +85,27 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
             throw new ZipImportException("The zip has a .git folder, but git could not read a commit from it. Zip the whole repository folder, including every file under .git.");
         }
 
+        // Pack loose objects on fast local temp storage before copying to the persistent share,
+        // shrinking both transfer time and disk footprint. Best-effort: an unreferenced stray
+        // object must not fail an upload whose HEAD already verified cleanly.
+        try
+        {
+            git.PackObjects(uploadedGitDir);
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogWarning(ex, "Could not repack uploaded .git folder; importing objects as-is");
+        }
+
         // Only now, with the upload proven readable, is the previous copy replaced. The working
         // tree is left behind with the staging folder: analysis reads the object store only,
         // exactly like the no-checkout clones of GitHub repositories.
         DeleteDirectory(target);
         Directory.CreateDirectory(target);
-        Directory.Move(uploadedGitDir, Path.Combine(target, ".git"));
+        MoveDirectory(uploadedGitDir, Path.Combine(target, ".git"));
     }
 
-    private void ImportSnapshot(string root, string target, string sourceName, string authorName, DateTimeOffset? newestFile)
+    private void ImportSnapshot(string root, string staging, string target, string sourceName, string authorName, DateTimeOffset? newestFile)
     {
         RemoveNestedGitEntries(root);
         if (!Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any())
@@ -98,9 +114,9 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
         // A re-upload extends the existing repository: its index holds the previous snapshot, so
         // `add --all` records exactly what was added, changed and removed since.
         var gitDir = Path.Combine(target, ".git");
-        DateTime? previousCommit = null;
         if (GitObjectReader.IsRepository(target))
         {
+            DateTime? previousCommit = null;
             try
             {
                 previousCommit = git.Commits(target).FirstOrDefault()?.AuthorDateUtc;
@@ -109,15 +125,25 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
             {
                 // No commit yet (an earlier import failed half way): start from the empty tree.
             }
-        }
-        else
-        {
-            DeleteDirectory(target);
-            git.Init(target);
+
+            var date = SnapshotDate(newestFile, previousCommit, DateTimeOffset.UtcNow);
+            git.CommitSnapshot(gitDir, root, authorName, SnapshotEmail, date, $"Snapshot uploaded from {sourceName}");
+            git.PackObjects(gitDir);
+            return;
         }
 
-        var date = SnapshotDate(newestFile, previousCommit, DateTimeOffset.UtcNow);
-        git.CommitSnapshot(gitDir, root, authorName, SnapshotEmail, date, $"Snapshot uploaded from {sourceName}");
+        // New snapshot: init, commit and pack on local temp storage so thousands of loose objects
+        // are never written one by one over a quota-limited network share (App Service /home).
+        var tempRepo = Path.Combine(staging, "repo");
+        git.Init(tempRepo);
+        var tempGitDir = Path.Combine(tempRepo, ".git");
+        var initialDate = SnapshotDate(newestFile, previousCommitUtc: null, DateTimeOffset.UtcNow);
+        git.CommitSnapshot(tempGitDir, root, authorName, SnapshotEmail, initialDate, $"Snapshot uploaded from {sourceName}");
+        git.PackObjects(tempGitDir);
+
+        DeleteDirectory(target);
+        Directory.CreateDirectory(target);
+        MoveDirectory(tempGitDir, gitDir);
     }
 
     /// <summary>
@@ -136,9 +162,11 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
     }
 
     /// <summary>
-    /// Extracts every entry under <paramref name="destination"/>, refusing any that would land
-    /// outside it, and stopping once more than <see cref="MaxExtractedBytes"/> have been written
-    /// (counted as written, not as declared). Returns the newest file timestamp outside <c>.git</c>.
+    /// Extracts entries under <paramref name="destination"/>, refusing any entry in the archive
+    /// that would land outside it, and stopping once more than <see cref="MaxExtractedBytes"/>
+    /// have been written (counted as written, not as declared). When the archive carries a root
+    /// <c>.git/</c> folder, only that folder is extracted because <see cref="ImportHistory"/>
+    /// discards the working tree. Returns the newest file timestamp outside <c>.git</c>.
     /// </summary>
     internal static DateTimeOffset? Extract(Stream zip, string destination)
     {
@@ -159,6 +187,19 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
 
             var root = Path.GetFullPath(destination);
             var rootWithSeparator = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+
+            // Validate every entry path up front, even entries skipped below (e.g. a working-tree
+            // zip-slip entry hiding beside a valid .git/ directory).
+            foreach (var entry in archive.Entries)
+            {
+                var rawName = entry.FullName.Replace('\\', '/');
+                if (rawName.Length == 0) continue;
+                var candidate = Path.GetFullPath(Path.Combine(root, rawName));
+                if (!candidate.StartsWith(rootWithSeparator, StringComparison.Ordinal))
+                    throw new ZipImportException($"The zip has an entry outside its own folder ('{entry.FullName}').");
+            }
+
+            var gitPrefix = FindGitDirectoryPrefix(archive);
             var buffer = new byte[81920];
             long written = 0;
             DateTimeOffset? newest = null;
@@ -167,10 +208,12 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
             {
                 var name = entry.FullName.Replace('\\', '/');
                 if (name.Length == 0) continue;
+                if (name.Equals("__MACOSX", StringComparison.Ordinal) || name.StartsWith("__MACOSX/", StringComparison.Ordinal))
+                    continue;
+                if (gitPrefix is not null && !name.StartsWith(gitPrefix, StringComparison.Ordinal))
+                    continue;
 
                 var fullPath = Path.GetFullPath(Path.Combine(root, name));
-                if (!fullPath.StartsWith(rootWithSeparator, StringComparison.Ordinal))
-                    throw new ZipImportException($"The zip has an entry outside its own folder ('{entry.FullName}').");
 
                 if (name.EndsWith('/'))
                 {
@@ -203,6 +246,60 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
 
             return newest;
         }
+    }
+
+    /// <summary>
+    /// Returns the archive prefix of the repository's own <c>.git/</c> folder (e.g. <c>".git/"</c>
+    /// or <c>"proj/.git/"</c>) when the archive is a zipped clone, or null for plain source.
+    /// Matches <see cref="FindContentRoot"/>'s single-wrapper rule.
+    /// </summary>
+    internal static string? FindGitDirectoryPrefix(ZipArchive archive)
+    {
+        var hasRootGit = false;
+        var hasRootFile = false;
+        string? singleTopDir = null;
+        var multipleTopDirs = false;
+        var gitUnderTopDirs = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in archive.Entries)
+        {
+            var name = entry.FullName.Replace('\\', '/');
+            if (name.Length == 0) continue;
+
+            var slash = name.IndexOf('/');
+            if (slash < 0)
+            {
+                if (!name.Equals("__MACOSX", StringComparison.Ordinal))
+                    hasRootFile = true;
+                continue;
+            }
+
+            var top = name[..slash];
+            if (top.Equals("__MACOSX", StringComparison.Ordinal))
+                continue;
+
+            if (top.Equals(".git", StringComparison.Ordinal))
+            {
+                hasRootGit = true;
+            }
+            else
+            {
+                if (singleTopDir is null)
+                    singleTopDir = top;
+                else if (!singleTopDir.Equals(top, StringComparison.Ordinal))
+                    multipleTopDirs = true;
+
+                var rest = name.AsSpan(slash + 1);
+                if (rest.StartsWith(".git/", StringComparison.Ordinal))
+                    gitUnderTopDirs.Add(top);
+            }
+        }
+
+        if (hasRootGit)
+            return ".git/";
+        if (!hasRootFile && !multipleTopDirs && singleTopDir is not null && gitUnderTopDirs.Contains(singleTopDir))
+            return $"{singleTopDir}/.git/";
+        return null;
     }
 
     private static bool IsUnderGitDirectory(string entryName) =>
@@ -260,6 +357,12 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
         foreach (var directory in new[] { "hooks", "worktrees", "modules" })
             DeleteDirectory(Path.Combine(gitDir, directory));
 
+        // git's is_git_directory() refuses a .git folder unless both objects/ and refs/ exist.
+        // After `git gc` packs every ref into `packed-refs`, `refs/` is empty and zip tools that
+        // omit empty directory entries leave it out, causing `fatal: not a git repository`.
+        Directory.CreateDirectory(Path.Combine(gitDir, "objects"));
+        Directory.CreateDirectory(Path.Combine(gitDir, "refs"));
+
         File.WriteAllText(configPath, config);
     }
 
@@ -287,6 +390,45 @@ public sealed partial class ZipRepositoryImporter(GitClient git, IGitHubService 
         var name = InvalidNameRun().Replace(raw, "-").Trim('-', '.');
         if (name.Length > 100) name = name[..100].TrimEnd('-', '.');
         return name.Length == 0 ? "uploaded-repo" : name;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="source"/> to <paramref name="destination"/>, falling back to a
+    /// recursive copy when they live on different filesystems (e.g. <c>/tmp</c> staging to the
+    /// <c>/home</c> App Service share, where rename fails with EXDEV).
+    /// </summary>
+    internal static void MoveDirectory(string source, string destination)
+    {
+        try
+        {
+            Directory.Move(source, destination);
+            return;
+        }
+        catch (IOException)
+        {
+            // Cross-device move (EXDEV on Linux, different drive on Windows): copy and remove.
+        }
+
+        CopyDirectory(source, destination);
+        DeleteDirectory(source);
+    }
+
+    internal static void CopyDirectory(string source, string destination)
+    {
+        try
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var dir in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
+        }
+        catch
+        {
+            DeleteDirectory(destination);
+            throw;
+        }
     }
 
     private static void DeleteDirectory(string path)

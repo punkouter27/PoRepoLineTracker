@@ -51,7 +51,7 @@ internal static class UploadEndpoints
         IFormCollection form;
         try
         {
-            form = await ctx.Request.ReadFormAsync(new FormOptions { MultipartBodyLengthLimit = ZipRepositoryImporter.MaxZipBytes }, cancellationToken);
+            form = await ctx.Request.ReadFormAsync(new FormOptions { MultipartBodyLengthLimit = ZipRepositoryImporter.MaxZipBytes + 1024 * 1024 }, cancellationToken);
         }
         catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException)
         {
@@ -61,6 +61,8 @@ internal static class UploadEndpoints
         var file = form.Files.GetFile("file") ?? (form.Files.Count > 0 ? form.Files[0] : null);
         if (file is null || file.Length == 0)
             return Rejected("No file was uploaded.");
+        if (file.Length > ZipRepositoryImporter.MaxZipBytes)
+            return Rejected($"Zips up to {ZipRepositoryImporter.MaxZipBytes / (1024 * 1024)} MB are accepted.");
         if (!file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             return Rejected("Only .zip files are accepted.");
 
@@ -93,6 +95,25 @@ internal static class UploadEndpoints
                 if (existing is null)
                     await gitHubService.DeleteLocalRepositoryAsync(GitHubRepository.CloneDirectoryName(repositoryId));
                 return Rejected(ex.Message);
+            }
+            catch (Exception ex) when (IsDiskFull(ex))
+            {
+                Log.Error(ex, "Zip upload {FileName} ran out of disk space for user {UserId}", file.FileName, userId);
+                if (existing is null)
+                    await gitHubService.DeleteLocalRepositoryAsync(GitHubRepository.CloneDirectoryName(repositoryId));
+                return Results.Json(new ErrorResponse
+                {
+                    Title = "Not enough storage",
+                    Detail = "The server does not have enough free disk space to store this zip. Delete unused repositories or upload a smaller archive.",
+                    Code = "insufficient_storage",
+                    Status = StatusCodes.Status507InsufficientStorage
+                }, AppJsonSerializerContext.Default.ErrorResponse, statusCode: StatusCodes.Status507InsufficientStorage);
+            }
+            catch
+            {
+                if (existing is null)
+                    await gitHubService.DeleteLocalRepositoryAsync(GitHubRepository.CloneDirectoryName(repositoryId));
+                throw;
             }
 
             GitHubRepository repository;
@@ -146,4 +167,28 @@ internal static class UploadEndpoints
         Code = "upload_refused",
         Status = StatusCodes.Status400BadRequest
     });
+
+    /// <summary>
+    /// Recognises disk-full / quota-exceeded errors from both the OS (<see cref="IOException"/>
+    /// with Linux ENOSPC/EDQUOT or Windows ERROR_DISK_FULL) and git's stderr (wrapped in
+    /// <see cref="InvalidOperationException"/>).
+    /// </summary>
+    internal static bool IsDiskFull(Exception ex)
+    {
+        const int WinErrorDiskFull = 0x70;
+        const int WinErrorHandleDiskFull = 0x27;
+        const int LinuxNoSpace = 28;
+        const int LinuxDiskQuota = 122;
+
+        if (ex is IOException io)
+        {
+            var code = io.HResult & 0xFFFF;
+            if (io.HResult is LinuxNoSpace or LinuxDiskQuota || code is WinErrorDiskFull or WinErrorHandleDiskFull)
+                return true;
+        }
+
+        return ex.Message.Contains("No space left on device", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("Disk quota exceeded", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("not enough space", StringComparison.OrdinalIgnoreCase);
+    }
 }

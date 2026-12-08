@@ -337,6 +337,19 @@ public partial class GitClient
             workTree, out _, environment: env);
     }
 
+    /// <summary>
+    /// Packs loose objects in <paramref name="gitDir"/> into a single delta-compressed packfile.
+    /// A snapshot import would otherwise leave one loose file per uploaded source file, which is
+    /// slow and space-heavy on quota-limited network shares (Azure App Service <c>/home</c>).
+    /// </summary>
+    public void PackObjects(string gitDir) =>
+        RunGitProcess("gc (pack)",
+            [
+                "-c", "core.hooksPath=" + (OperatingSystem.IsWindows() ? "NUL" : "/dev/null"),
+                "--git-dir", gitDir, "gc", "--quiet"
+            ],
+            workingDirectory: null);
+
     /// <summary>The 7-character abbreviated SHA every report shows (or the whole value if shorter).</summary>
     internal static string ShortSha(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
