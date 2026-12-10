@@ -136,7 +136,8 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
         }
         {
           name: 'GitHub__LocalReposPath'
-          value: '/home/LocalRepos'
+          // /tmp is the instance's local disk: clones are re-creatable cache and must not fill the 1 GB F1 /home quota
+          value: '/tmp/LocalRepos'
         }
         {
           name: 'GitHub__CallbackPath'

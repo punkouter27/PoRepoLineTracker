@@ -83,8 +83,8 @@ jobs:
           package: publish
           # OneDeploy otherwise overlays files on top of /home/site/wwwroot, accumulating old
           # fingerprinted Blazor _framework/*.wasm* files and removed assets until the 1 GB F1
-          # /home quota hits 100% and zip uploads fail with ENOSPC. LocalRepos lives outside
-          # wwwroot (/home/LocalRepos) and is untouched.
+          # /home quota hits 100% and zip uploads fail with ENOSPC. Clones live on local disk
+          # (GitHub__LocalReposPath=/tmp/LocalRepos), not under /home.
           clean: true
 
       - name: Confirm this commit is live (/health/live X-Commit)
