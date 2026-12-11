@@ -12,18 +12,16 @@ Self-hosted GitHub repository analytics app (.NET 10 ASP.NET Core minimal APIs +
 - **Diagnostics:** `/diag` (`GET /api/diag`) probes server API, Azure Table Storage, Key Vault, GitHub API, GitHub OAuth sign-in, and Telemetry export.
 - **Storage:** Always use real Azure Table Storage (`AzureTableStorage:ServiceUrl` + `DefaultAzureCredential`). Local storage emulators are forbidden and refused at startup.
 - **Tests:** Keep counts within caps (Unit ≤ 100, Integration ≤ 50, E2E API ≤ 25, E2E UI ≤ 25).
+- **Agent rules:** Only run tests related to recently changed functionality — never run ALL tests. Always ask 3 follow-up questions on the work just done. Any answer over 100 words must include a simple TL;DR of 20 words or less.
 
 ## Quick Commands
 
 ```powershell
 dotnet format PoRepoLineTracker.slnx --verify-no-changes
 dotnet build PoRepoLineTracker.slnx -c Release
-dotnet test tests/PoRepoLineTracker.Unit -c Release --no-build
-dotnet test tests/PoRepoLineTracker.Integration -c Release --no-build
+dotnet test tests/PoRepoLineTracker.Unit --filter <changed> -c Release --no-build
 ```
 
 ## Full Documentation
 
-- [docs/AGENTS_REFERENCE.md](docs/AGENTS_REFERENCE.md) — architecture, conventions, local setup, and working rules
-- [docs/spec.md](docs/spec.md) — product specification, security boundaries, and edge cases
-- [docs/testing.md](docs/testing.md) — test tiers and local execution
+- [docs/AGENTS_REFERENCE.md](docs/AGENTS_REFERENCE.md) · [docs/spec.md](docs/spec.md) · [docs/testing.md](docs/testing.md)
